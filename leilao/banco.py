@@ -1,13 +1,17 @@
-"""Banco SQLite: imóveis, filtros salvos e busca."""
+"""Banco SQLite: imóveis, filtros salvos (por usuário), alertas e busca."""
 import json
+import os
 import sqlite3
+import threading
 import time
 from pathlib import Path
 
 from .regioes import REGIOES, REGIOES_PADRAO
 from .texto import normalizar
 
-CAMINHO = Path(__file__).parent / "dados" / "leilao.db"
+CAMINHO = Path(os.environ.get("DADOS_DIR") or Path(__file__).parent / "dados") / "leilao.db"
+TRAVA = threading.RLock()  # uma conexão compartilhada: serializa o acesso entre threads
+NOME_FILTRO_PADRAO = "Minhas regiões — sem problemas"
 
 FILTRO_PADRAO = {
     "regioes": REGIOES_PADRAO, "todo_brasil": False, "fontes": [], "ufs": [], "cidade": "", "texto": "",
@@ -28,11 +32,31 @@ CREATE TABLE IF NOT EXISTS imoveis (
   primeiro_visto REAL, ultimo_visto REAL, ativo INTEGER DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_loc ON imoveis(uf, cidade_norm);
-CREATE TABLE IF NOT EXISTS filtros (nome TEXT PRIMARY KEY, json TEXT, padrao INTEGER DEFAULT 0, alertar INTEGER DEFAULT 0);
-CREATE TABLE IF NOT EXISTS alertas (filtro TEXT, imovel_id TEXT, em REAL, lido INTEGER DEFAULT 0,
-  PRIMARY KEY (filtro, imovel_id));
 CREATE TABLE IF NOT EXISTS coletas (em REAL, fonte TEXT, uf TEXT, total INTEGER, erro TEXT);
 """
+
+ESQUEMA_USUARIO = """
+CREATE TABLE IF NOT EXISTS filtros (id INTEGER PRIMARY KEY, usuario_id INTEGER, nome TEXT, json TEXT,
+  padrao INTEGER DEFAULT 0, alertar INTEGER DEFAULT 0, UNIQUE (usuario_id, nome));
+CREATE TABLE IF NOT EXISTS alertas (filtro_id INTEGER, usuario_id INTEGER, imovel_id TEXT, em REAL,
+  lido INTEGER DEFAULT 0, PRIMARY KEY (filtro_id, imovel_id));
+"""
+
+
+def _migrar(c):
+    """Bancos da versão sem contas: filtros sem dono passam para o primeiro usuário que se cadastrar."""
+    cols = {r[1] for r in c.execute("PRAGMA table_info(filtros)")}
+    if cols and "usuario_id" not in cols:
+        c.execute("ALTER TABLE filtros RENAME TO filtros_v1")
+        c.executescript(ESQUEMA_USUARIO.split(";")[0] + ";")
+        c.execute("INSERT INTO filtros (usuario_id, nome, json, padrao, alertar) "
+                  "SELECT NULL, nome, json, padrao, COALESCE(alertar, 0) FROM filtros_v1")
+        c.execute("DROP TABLE filtros_v1")
+    cols = {r[1] for r in c.execute("PRAGMA table_info(alertas)")}
+    if cols and "filtro_id" not in cols:
+        c.execute("DROP TABLE alertas")
+    c.executescript(ESQUEMA_USUARIO)
+    c.commit()
 
 
 def conectar(caminho=None) -> sqlite3.Connection:
@@ -40,18 +64,50 @@ def conectar(caminho=None) -> sqlite3.Connection:
     p.parent.mkdir(parents=True, exist_ok=True)
     c = sqlite3.connect(p, check_same_thread=False)
     c.row_factory = sqlite3.Row
+    c.execute("PRAGMA journal_mode=WAL")
     c.executescript(ESQUEMA)
-    if "alertar" not in {r[1] for r in c.execute("PRAGMA table_info(filtros)")}:
-        c.execute("ALTER TABLE filtros ADD COLUMN alertar INTEGER DEFAULT 0")
+    _migrar(c)
+    from . import contas
+    contas.preparar(c)
     colunas = {r[1] for r in c.execute("PRAGMA table_info(imoveis)")}
     for col in ("data_leilao", "imagem"):
         if col not in colunas:
             c.execute(f"ALTER TABLE imoveis ADD COLUMN {col} TEXT")
-    if not c.execute("SELECT 1 FROM filtros").fetchone():
-        c.execute("INSERT INTO filtros (nome, json, padrao, alertar) VALUES (?,?,1,1)",
-                  ("Minhas regiões — sem problemas", json.dumps(FILTRO_PADRAO)))
-        c.commit()
+    c.commit()
     return c
+
+
+def preparar_usuario(c, usuario_id: int):
+    """Usuário novo: assume filtros sem dono (versão antiga) ou ganha o filtro padrão com alerta ligado."""
+    c.execute("UPDATE filtros SET usuario_id=? WHERE usuario_id IS NULL", (usuario_id,))
+    if not c.execute("SELECT 1 FROM filtros WHERE usuario_id=?", (usuario_id,)).fetchone():
+        c.execute("INSERT INTO filtros (usuario_id, nome, json, padrao, alertar) VALUES (?,?,?,1,1)",
+                  (usuario_id, NOME_FILTRO_PADRAO, json.dumps(FILTRO_PADRAO)))
+    c.commit()
+
+
+def listar_filtros(c, usuario_id: int) -> list[dict]:
+    return [{"id": r["id"], "nome": r["nome"], "filtro": json.loads(r["json"]), "padrao": bool(r["padrao"]),
+             "alertar": bool(r["alertar"])}
+            for r in c.execute("SELECT * FROM filtros WHERE usuario_id=? ORDER BY padrao DESC, nome", (usuario_id,))]
+
+
+def salvar_filtro(c, usuario_id: int, nome: str, filtro: dict, padrao: bool, alertar: bool):
+    nome = nome.strip()[:80]
+    if padrao:
+        c.execute("UPDATE filtros SET padrao=0 WHERE usuario_id=?", (usuario_id,))
+    c.execute("""INSERT INTO filtros (usuario_id, nome, json, padrao, alertar) VALUES (?,?,?,?,?)
+                 ON CONFLICT (usuario_id, nome) DO UPDATE SET json=excluded.json, padrao=excluded.padrao,
+                 alertar=excluded.alertar""", (usuario_id, nome, json.dumps(filtro), int(padrao), int(alertar)))
+    c.commit()
+
+
+def apagar_filtro(c, usuario_id: int, nome: str):
+    ids = [r[0] for r in c.execute("SELECT id FROM filtros WHERE usuario_id=? AND nome=?", (usuario_id, nome))]
+    for i in ids:
+        c.execute("DELETE FROM alertas WHERE filtro_id=?", (i,))
+        c.execute("DELETE FROM filtros WHERE id=?", (i,))
+    c.commit()
 
 
 CAMPOS_ANALISE = ("detalhe_status", "ocupacao", "condominio", "tributos", "financiamento", "fgts", "acao_judicial")
@@ -162,20 +218,28 @@ def buscar(c, f: dict, limite=60, deslocamento=0) -> dict:
     return {"total": total, "itens": [dict(l) for l in linhas]}
 
 
-def gerar_alertas(c, desde: float) -> int:
-    """Para cada filtro com alerta ligado, registra os imóveis que entraram a partir de `desde`."""
-    novos = 0
-    for r in c.execute("SELECT nome, json FROM filtros WHERE alertar=1").fetchall():
+def gerar_alertas(c, desde: float) -> dict[int, list[dict]]:
+    """Para cada filtro com alerta ligado, registra os imóveis que entraram a partir de `desde`.
+    Devolve {usuario_id: [{"filtro": nome, **imovel}, ...]} só com os alertas criados agora."""
+    novos: dict[int, list[dict]] = {}
+    for r in c.execute("SELECT id, usuario_id, nome, json FROM filtros WHERE alertar=1 AND usuario_id IS NOT NULL").fetchall():
         f = dict(json.loads(r["json"]), _desde=desde)
         for i in buscar(c, f, limite=500)["itens"]:
-            cur = c.execute("INSERT OR IGNORE INTO alertas VALUES (?,?,?,0)", (r["nome"], i["id"], time.time()))
-            novos += cur.rowcount
+            cur = c.execute("INSERT OR IGNORE INTO alertas VALUES (?,?,?,?,0)", (r["id"], r["usuario_id"], i["id"], time.time()))
+            if cur.rowcount:
+                novos.setdefault(r["usuario_id"], []).append(dict(i, filtro=r["nome"]))
     c.commit()
     return novos
 
 
-def listar_alertas(c, limite=50) -> dict:
-    linhas = c.execute("""SELECT a.filtro, a.em, a.lido, i.* FROM alertas a JOIN imoveis i ON i.id = a.imovel_id
-                          ORDER BY a.em DESC LIMIT ?""", (limite,)).fetchall()
-    nao_lidas = c.execute("SELECT COUNT(*) FROM alertas WHERE lido=0").fetchone()[0]
+def listar_alertas(c, usuario_id: int, limite=50) -> dict:
+    linhas = c.execute("""SELECT f.nome AS filtro, a.em, a.lido, i.* FROM alertas a
+                          JOIN imoveis i ON i.id = a.imovel_id JOIN filtros f ON f.id = a.filtro_id
+                          WHERE a.usuario_id=? ORDER BY a.em DESC LIMIT ?""", (usuario_id, limite)).fetchall()
+    nao_lidas = c.execute("SELECT COUNT(*) FROM alertas WHERE usuario_id=? AND lido=0", (usuario_id,)).fetchone()[0]
     return {"nao_lidas": nao_lidas, "itens": [dict(l) for l in linhas]}
+
+
+def marcar_lidos(c, usuario_id: int):
+    c.execute("UPDATE alertas SET lido=1 WHERE usuario_id=?", (usuario_id,))
+    c.commit()

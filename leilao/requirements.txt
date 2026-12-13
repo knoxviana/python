@@ -1,0 +1,2 @@
+# Só para notificações push. Sem isto o app funciona, mas sem push.
+pywebpush>=2.0

@@ -85,22 +85,162 @@ class TestesBradesco(unittest.TestCase):
 
 class TestesAlertas(unittest.TestCase):
     def test_alerta_para_imovel_novo(self):
-        import json
+        import os
         import time
+        from leilao import contas
         c = banco.conectar(Path(tempfile.mkdtemp()) / "a.db")
+        os.environ.pop("CODIGO_CONVITE", None)
+        uid = contas.cadastrar(c, "a@teste.com", "A", "senha-forte", "")
+        banco.preparar_usuario(c, uid)  # ganha o filtro padrão com alerta
         itens = caixa.ler_lista(FIX.read_text("utf-8"))
         sc = [i for i in itens if i["uf"] == "SC"]
         banco.salvar_lista(c, "caixa", "SC", sc)
-        # filtro padrão já vem com alerta ligado; cria outro só para RJ (não deve disparar)
-        c.execute("INSERT INTO filtros (nome, json, padrao, alertar) VALUES (?,?,0,1)",
-                  ("Só Rio", json.dumps(dict(banco.FILTRO_PADRAO, regioes=["rio_zona_sul"]))))
+        banco.salvar_filtro(c, uid, "Só Rio", dict(banco.FILTRO_PADRAO, regioes=["rio_zona_sul"]), False, True)
         time.sleep(0.01)
         inicio = time.time()
         novo = dict(sc[0], numero="1000000000099", bairro="CENTRO", preco=150000.0)
         banco.salvar_lista(c, "caixa", "SC", sc + [novo])
-        self.assertEqual(banco.gerar_alertas(c, inicio), 1)
-        self.assertEqual(banco.gerar_alertas(c, inicio), 0)  # não repete
-        r = banco.listar_alertas(c)
+        novos = banco.gerar_alertas(c, inicio)
+        self.assertEqual({k: [i["numero"] for i in v] for k, v in novos.items()}, {uid: ["1000000000099"]})
+        self.assertEqual(banco.gerar_alertas(c, inicio), {})  # não repete
+        r = banco.listar_alertas(c, uid)
         self.assertEqual(r["nao_lidas"], 1)
-        self.assertEqual((r["itens"][0]["filtro"], r["itens"][0]["numero"]),
-                         ("Minhas regiões — sem problemas", "1000000000099"))
+        self.assertEqual(r["itens"][0]["filtro"], banco.NOME_FILTRO_PADRAO)
+        banco.marcar_lidos(c, uid)
+        self.assertEqual(banco.listar_alertas(c, uid)["nao_lidas"], 0)
+
+
+class TestesContas(unittest.TestCase):
+    def setUp(self):
+        import os
+        from leilao import contas
+        self.contas = contas
+        self.c = banco.conectar(Path(tempfile.mkdtemp()) / "u.db")
+        os.environ.pop("CODIGO_CONVITE", None)
+
+    def test_primeiro_vira_admin_e_depois_fecha(self):
+        uid = self.contas.cadastrar(self.c, "Admin@Teste.com", "Admin", "senha-forte", "")
+        self.assertTrue(self.c.execute("SELECT admin FROM usuarios WHERE id=?", (uid,)).fetchone()[0])
+        with self.assertRaises(self.contas.ErroConta):
+            self.contas.cadastrar(self.c, "b@teste.com", "B", "senha-forte", "")
+
+    def test_convite_senha_e_sessao(self):
+        import os
+        os.environ["CODIGO_CONVITE"] = "familia2026"
+        try:
+            with self.assertRaises(self.contas.ErroConta):
+                self.contas.cadastrar(self.c, "b@teste.com", "B", "senha-forte", "errado")
+            with self.assertRaises(self.contas.ErroConta):
+                self.contas.cadastrar(self.c, "b@teste.com", "B", "curta", "familia2026")
+            self.contas.cadastrar(self.c, "b@teste.com", "B", "senha-forte", "familia2026")
+        finally:
+            os.environ.pop("CODIGO_CONVITE")
+        with self.assertRaises(self.contas.ErroConta):
+            self.contas.entrar(self.c, "b@teste.com", "senha-errada")
+        token = self.contas.entrar(self.c, "B@teste.com", "senha-forte")
+        self.assertEqual(self.contas.usuario_da_sessao(self.c, token)["email"], "b@teste.com")
+        self.contas.sair(self.c, token)
+        self.assertIsNone(self.contas.usuario_da_sessao(self.c, token))
+        senha = self.c.execute("SELECT senha FROM usuarios").fetchone()[0]
+        self.assertNotIn("senha-forte", senha)
+
+
+class TestesServidor(unittest.TestCase):
+    """Sobe o servidor de verdade numa porta livre e conversa com ele por HTTP."""
+
+    @classmethod
+    def setUpClass(cls):
+        import os
+        import threading
+        from http.server import ThreadingHTTPServer
+        from leilao import servidor
+        os.environ["CODIGO_CONVITE"] = "convite-teste"
+        pasta = Path(tempfile.mkdtemp())
+        banco.CAMINHO = pasta / "s.db"
+        cls.c = banco.conectar(banco.CAMINHO)
+        itens = caixa.ler_lista(FIX.read_text("utf-8"))
+        for uf in {i["uf"] for i in itens}:
+            banco.salvar_lista(cls.c, "caixa", uf, [i for i in itens if i["uf"] == uf])
+        cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), servidor.criar(cls.c))
+        cls.url = f"http://127.0.0.1:{cls.srv.server_address[1]}"
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        import os
+        cls.srv.shutdown()
+        os.environ.pop("CODIGO_CONVITE", None)
+
+    def pedir(self, caminho, corpo=None, cookie=None, metodo=None, x_app=True):
+        import json
+        import urllib.error
+        import urllib.request
+        h = {"Content-Type": "application/json"}
+        if x_app:
+            h["X-App"] = "1"
+        if cookie:
+            h["Cookie"] = cookie
+        req = urllib.request.Request(self.url + caminho, data=json.dumps(corpo).encode() if corpo is not None else None,
+                                     headers=h, method=metodo or ("POST" if corpo is not None else "GET"))
+
+        class SemRedirecionar(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, *a, **k):
+                return None
+        try:
+            r = urllib.request.build_opener(SemRedirecionar).open(req)
+        except urllib.error.HTTPError as e:
+            r = e
+        corpo_r = r.read()
+        try:
+            dados = json.loads(corpo_r)
+        except ValueError:
+            dados = corpo_r
+        return r.status, dados, r.headers
+
+    def cadastrar(self, email):
+        st, d, h = self.pedir("/api/cadastrar", {"email": email, "nome": "X", "senha": "senha-forte", "convite": "convite-teste"})
+        self.assertEqual(st, 200, d)
+        return h["Set-Cookie"].split(";")[0]
+
+    def test_fluxo_completo(self):
+        # sem login: página redireciona, API recusa
+        self.assertEqual(self.pedir("/")[0], 302)
+        self.assertEqual(self.pedir("/api/meta")[0], 401)
+        self.assertEqual(self.pedir("/login")[0], 200)
+        # convite errado
+        st, d, _ = self.pedir("/api/cadastrar", {"email": "z@t.com", "senha": "senha-forte", "convite": "x"})
+        self.assertEqual(st, 400)
+        # pedido sem o cabeçalho de proteção é recusado
+        self.assertEqual(self.pedir("/api/entrar", {"email": "a", "senha": "b"}, x_app=False)[0], 403)
+
+        ck_a = self.cadastrar("ana@t.com")
+        ck_b = self.cadastrar("bia@t.com")
+        self.assertEqual(self.pedir("/", cookie=ck_a)[0], 200)
+        eu = self.pedir("/api/eu", cookie=ck_a)[1]
+        self.assertTrue(eu["admin"])  # primeira conta
+        self.assertFalse(self.pedir("/api/eu", cookie=ck_b)[1]["admin"])
+
+        # cada usuário tem seus filtros
+        self.pedir("/api/filtros", {"nome": "Floripa", "filtro": {"regioes": ["grande_floripa"]}, "alertar": True}, cookie=ck_a)
+        nomes_a = [f["nome"] for f in self.pedir("/api/filtros", cookie=ck_a)[1]]
+        nomes_b = [f["nome"] for f in self.pedir("/api/filtros", cookie=ck_b)[1]]
+        self.assertIn("Floripa", nomes_a)
+        self.assertNotIn("Floripa", nomes_b)
+        self.assertEqual(self.pedir("/api/filtros/Floripa", cookie=ck_b, metodo="DELETE")[0], 200)
+        self.assertIn("Floripa", [f["nome"] for f in self.pedir("/api/filtros", cookie=ck_a)[1]])  # B não apaga o de A
+
+        # busca funciona logado
+        r = self.pedir("/api/buscar", {"filtro": banco.FILTRO_PADRAO}, cookie=ck_b)[1]
+        self.assertEqual(r["total"], 3)
+        # só admin coleta
+        self.assertEqual(self.pedir("/api/coletar", {}, cookie=ck_b)[0], 403)
+        # push: chave pública disponível e inscrição aceita
+        meta = self.pedir("/api/meta", cookie=ck_b)[1]
+        if meta["push"]:
+            self.assertEqual(len(meta["push"]), 87)
+            st, _, _ = self.pedir("/api/push/inscrever", {"endpoint": "https://push.exemplo.invalido/abc",
+                                                          "keys": {"p256dh": "x", "auth": "y"}}, cookie=ck_b)
+            self.assertEqual(st, 200)
+        # sair invalida a sessão
+        self.pedir("/api/sair", {}, cookie=ck_b)
+        self.assertEqual(self.pedir("/api/meta", cookie=ck_b)[0], 401)

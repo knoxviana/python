@@ -3,7 +3,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import banco, bradesco, caixa
+from . import banco, bradesco, caixa, push
 from .regioes import UFS
 
 ESTADO = {"rodando": False, "mensagem": "", "erros": []}
@@ -35,7 +35,8 @@ def coletar(c, ufs=None, detalhes="regioes", max_detalhes=300, pausa=1.0):
                         _log(f"{uf}: baixando lista da Caixa...")
                         itens = caixa.baixar_lista(uf)
                         _log(f"{uf}: {len(itens)} imóveis")
-                    banco.salvar_lista(c, "caixa", uf, itens)
+                    with banco.TRAVA:
+                        banco.salvar_lista(c, "caixa", uf, itens)
                 except Exception as e:  # noqa: BLE001
                     if "403" in str(e) or "bloqueio" in str(e):
                         e = "a Caixa bloqueou o download automático; baixe a planilha no site e use 'Importar lista da Caixa'"
@@ -44,20 +45,24 @@ def coletar(c, ufs=None, detalhes="regioes", max_detalhes=300, pausa=1.0):
             # 2) Bradesco (Vitrine: todos os leiloeiros parceiros)
             try:
                 itens = bradesco.baixar_lista(log=_log)
-                banco.salvar_lista(c, "bradesco", None, itens)
+                with banco.TRAVA:
+                    banco.salvar_lista(c, "bradesco", None, itens)
                 _log(f"Bradesco: {len(itens)} imóveis")
             except Exception as e:  # noqa: BLE001
                 ESTADO["erros"].append(f"Bradesco: {e}")
                 _log(f"Bradesco: ERRO {e}")
             # 3) alertas: imóveis novos que batem com algum filtro com alerta ligado
             # (antes da análise de detalhe; os que forem eliminados depois continuam listados)
-            if fontes_com_dados:
-                c.execute("UPDATE imoveis SET primeiro_visto=? WHERE primeiro_visto>=? AND fonte NOT IN (%s)"
-                          % ",".join("?" * len(fontes_com_dados)), [inicio - 1, inicio, *fontes_com_dados])
-                n = banco.gerar_alertas(c, inicio)
-                ESTADO["novos_alertas"] = n
-                if n:
-                    _log(f"{n} imóvel(is) novo(s) nos seus alertas")
+            with banco.TRAVA:
+                if fontes_com_dados:
+                    c.execute("UPDATE imoveis SET primeiro_visto=? WHERE primeiro_visto>=? AND fonte NOT IN (%s)"
+                              % ",".join("?" * len(fontes_com_dados)), [inicio - 1, inicio, *fontes_com_dados])
+                    novos = banco.gerar_alertas(c, inicio)
+                    n = sum(len(v) for v in novos.values())
+                    ESTADO["novos_alertas"] = n
+                    if n:
+                        _log(f"{n} alerta(s) novo(s) para {len(novos)} usuário(s)")
+                        push.avisar_novos(c, novos)
             # 4) detalhes (ocupação, despesas, financiamento) dos imóveis que interessam
             if detalhes == "nenhum":
                 return
@@ -70,9 +75,11 @@ def coletar(c, ufs=None, detalhes="regioes", max_detalhes=300, pausa=1.0):
                 _log(f"Analisando imóvel {n}/{len(alvo)}: {i['cidade']} — {i['bairro']}")
                 try:
                     ana, edital = caixa.analisar_detalhe(caixa.baixar(i["link"], timeout=30))
-                    banco.salvar_analise(c, i["id"], ana, "ok", edital)
+                    with banco.TRAVA:
+                        banco.salvar_analise(c, i["id"], ana, "ok", edital)
                 except Exception as e:  # noqa: BLE001
-                    banco.salvar_analise(c, i["id"], {}, f"erro: {e}")
+                    with banco.TRAVA:
+                        banco.salvar_analise(c, i["id"], {}, f"erro: {e}")
                 time.sleep(pausa)
         finally:
             ESTADO["rodando"] = False

@@ -1,5 +1,5 @@
 // Service worker: permite instalar o app e mostrar notificações.
-const CACHE = "leiloes-v1";
+const CACHE = "leiloes-v2";
 const BASE = ["/", "/manifest.webmanifest", "/icone-192.png", "/icone-512.png"];
 
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(BASE))); self.skipWaiting(); });
@@ -21,4 +21,13 @@ self.addEventListener("notificationclick", e => {
     for (const a of abas) if (new URL(a.url).origin === self.location.origin) { a.focus(); a.postMessage({abrirAlertas: true}); return; }
     return self.clients.openWindow(destino);
   }));
+});
+
+// Push vindo do servidor (chega mesmo com o app fechado).
+self.addEventListener("push", e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = {corpo: e.data && e.data.text()}; }
+  e.waitUntil(self.registration.showNotification(d.titulo || "Scanner de Leilões", {
+    body: d.corpo || "Há novidades nos seus alertas.", icon: "/icone-192.png", badge: "/icone-192.png",
+    tag: "leiloes", renotify: true, data: {url: d.url || "/?alertas=1"}}));
 });

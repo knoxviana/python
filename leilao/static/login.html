@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entrar — Scanner de Leilões</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#111111">
+<link rel="icon" href="/icone-192.png">
+<link rel="apple-touch-icon" href="/icone-192.png">
+<style>
+  :root { --creme:#faf7f1; --card:#fffdf9; --preto:#111; --suave:#6b6459; --borda:#e7dfd2; --laranja:#c8632b;
+          --mono:ui-monospace,"SF Mono","JetBrains Mono",Menlo,Consolas,monospace; }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; padding:20px;
+         font:15px/1.45 "Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--preto);
+         background:var(--creme) radial-gradient(#e2d8c8 1px, transparent 1px) 0 0/18px 18px; }
+  .caixa { width:min(420px,100%); background:var(--card); border:1.5px solid var(--preto); border-radius:20px; padding:28px;
+           box-shadow:8px 8px 0 var(--laranja); }
+  .eyebrow { font:600 11.5px var(--mono); letter-spacing:.14em; text-transform:uppercase; color:var(--laranja); }
+  h1 { font-size:34px; line-height:1.05; letter-spacing:-.035em; margin:10px 0 6px; font-weight:800; }
+  h1 span { color:var(--laranja); }
+  p.sub { color:var(--suave); margin:0 0 20px; }
+  label { display:block; font:600 11px var(--mono); letter-spacing:.1em; text-transform:uppercase; color:var(--suave); margin:12px 0 5px; }
+  input { width:100%; padding:11px 13px; border:1.5px solid var(--borda); border-radius:12px; font:inherit; background:#fff; }
+  input:focus { outline:none; border-color:var(--preto); }
+  button { width:100%; margin-top:20px; padding:13px; border:0; border-radius:999px; background:var(--preto); color:#fff;
+           font:700 16px inherit; cursor:pointer; }
+  .troca { text-align:center; margin-top:16px; color:var(--suave); font-size:14px; }
+  .troca a { color:var(--laranja); font-weight:700; cursor:pointer; }
+  .erro { background:#fdeeec; color:#b42318; border:1px solid #f3c6c0; border-radius:10px; padding:9px 12px; margin-top:14px; font-size:14px; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<form class="caixa" id="form">
+  <div class="eyebrow">→ Scanner de leilões</div>
+  <h1 id="titulo">Os imóveis <span>certos</span> chegam até você.</h1>
+  <p class="sub" id="sub">Entre para ver as oportunidades e os seus alertas.</p>
+  <div id="soCadastro" hidden>
+    <label for="nome">Nome</label><input id="nome" autocomplete="name">
+  </div>
+  <label for="email">E-mail</label><input id="email" type="email" autocomplete="email" required>
+  <label for="senha">Senha</label><input id="senha" type="password" autocomplete="current-password" required minlength="8">
+  <div id="soCadastro2" hidden>
+    <label for="convite">Código de convite</label><input id="convite" autocomplete="off">
+  </div>
+  <div class="erro" id="erro" hidden></div>
+  <button type="submit" id="botao">Entrar →</button>
+  <div class="troca" id="troca">Recebeu um convite? <a id="link">Criar conta</a></div>
+</form>
+<script>
+let cadastro = false;
+const $ = id => document.getElementById(id);
+function modo(c) {
+  cadastro = c;
+  $("soCadastro").hidden = $("soCadastro2").hidden = !c;
+  $("titulo").innerHTML = c ? "Crie sua <span>conta</span>." : "Os imóveis <span>certos</span> chegam até você.";
+  $("sub").textContent = c ? "Use o código de convite que você recebeu." : "Entre para ver as oportunidades e os seus alertas.";
+  $("botao").textContent = c ? "Criar conta →" : "Entrar →";
+  $("troca").innerHTML = c ? 'Já tem conta? <a id="link">Entrar</a>' : 'Recebeu um convite? <a id="link">Criar conta</a>';
+  $("senha").autocomplete = c ? "new-password" : "current-password";
+  $("link").onclick = () => modo(!cadastro);
+  $("erro").hidden = true;
+}
+$("link").onclick = () => modo(true);
+if (new URLSearchParams(location.search).get("convite")) { modo(true); $("convite").value = new URLSearchParams(location.search).get("convite"); }
+$("form").onsubmit = async e => {
+  e.preventDefault();
+  $("botao").disabled = true;
+  const corpo = {email: $("email").value, senha: $("senha").value, nome: $("nome").value, convite: $("convite").value};
+  try {
+    const r = await fetch(cadastro ? "/api/cadastrar" : "/api/entrar",
+      {method: "POST", headers: {"Content-Type": "application/json", "X-App": "1"}, body: JSON.stringify(corpo)});
+    const d = await r.json();
+    if (d.ok) return location.href = "/";
+    $("erro").textContent = d.erro || "Não foi possível entrar."; $("erro").hidden = false;
+  } catch { $("erro").textContent = "Sem conexão com o servidor."; $("erro").hidden = false; }
+  $("botao").disabled = false;
+};
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
+</script>
+</body>
+</html>

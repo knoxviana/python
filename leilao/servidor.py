@@ -1,107 +1,227 @@
-"""Servidor web (só biblioteca padrão do Python)."""
+"""Servidor web: páginas, API JSON, login por cookie e push."""
 import json
+import os
 import time
+from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote
 
-from . import banco, caixa, coleta
+from . import banco, caixa, coleta, contas, push
 from .regioes import REGIOES, TIPOS, UFS
 
 ESTATICO = Path(__file__).parent / "static"
+PUBLICOS = {"/login", "/login.html", "/manifest.webmanifest", "/sw.js", "/icone-192.png", "/icone-512.png"}
+TIPOS_ARQ = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
+             ".png": "image/png", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json"}
+LIMITE_CORPO = 30 * 1024 * 1024
+limitador = contas.Limitador()
 
 
 def criar(c):
     class H(BaseHTTPRequestHandler):
+        server_version = "Leiloes"
+        sys_version = ""
+
         def log_message(self, *a):
             pass
 
-        def _json(self, obj, status=200):
-            b = json.dumps(obj, ensure_ascii=False).encode()
+        # ---------- utilidades ----------
+        def _https(self):
+            return self.headers.get("X-Forwarded-Proto") == "https" or os.environ.get("FORCAR_HTTPS") == "1"
+
+        def _ip(self):
+            return (self.headers.get("X-Forwarded-For") or self.client_address[0]).split(",")[0].strip()
+
+        def _token(self):
+            ck = SimpleCookie(self.headers.get("Cookie") or "")
+            return ck["sessao"].value if "sessao" in ck else None
+
+        def _usuario(self):
+            return contas.usuario_da_sessao(c, self._token())
+
+        def _enviar(self, status, corpo: bytes, tipo, extras=()):
             self.send_response(status)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Content-Length", str(len(b)))
+            self.send_header("Content-Type", tipo)
+            self.send_header("Content-Length", str(len(corpo)))
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "same-origin")
+            self.send_header("X-Frame-Options", "DENY")
+            for k, v in extras:
+                self.send_header(k, v)
             self.end_headers()
-            self.wfile.write(b)
+            self.wfile.write(corpo)
+
+        def _json(self, obj, status=200, extras=()):
+            self._enviar(status, json.dumps(obj, ensure_ascii=False).encode(), "application/json; charset=utf-8", extras)
+
+        def _cookie(self, token, max_age):
+            seg = "; Secure" if self._https() else ""
+            return ("Set-Cookie", f"sessao={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={max_age}{seg}")
+
+        def _bruto(self) -> bytes:
+            n = int(self.headers.get("Content-Length") or 0)
+            if n > LIMITE_CORPO:
+                raise ValueError("arquivo grande demais")
+            return self.rfile.read(n)
 
         def _corpo(self):
-            n = int(self.headers.get("Content-Length") or 0)
-            return json.loads(self.rfile.read(n) or b"{}")
+            return json.loads(self._bruto() or b"{}")
 
+        def _arquivo(self, nome):
+            arq = (ESTATICO / nome).resolve()
+            if arq.parent != ESTATICO.resolve() or not arq.is_file():
+                return self._json({"erro": "não encontrado"}, 404)
+            extras = [("Cache-Control", "no-cache")] if arq.suffix in (".html", ".js", ".webmanifest") else []
+            if nome == "sw.js":
+                extras.append(("Service-Worker-Allowed", "/"))
+            self._enviar(200, arq.read_bytes(), TIPOS_ARQ.get(arq.suffix, "application/octet-stream"), extras)
+
+        # ---------- GET ----------
         def do_GET(self):
+            with banco.TRAVA:
+                self._get()
+
+        def do_POST(self):
+            with banco.TRAVA:
+                self._post()
+
+        def do_DELETE(self):
+            with banco.TRAVA:
+                self._delete()
+
+        def _get(self):
             p = self.path.split("?")[0]
+            if p in PUBLICOS:
+                return self._arquivo("login.html" if p == "/login" else p.lstrip("/"))
+            u = self._usuario()
+            if not p.startswith("/api/"):
+                if not u:
+                    return self._enviar(302, b"", "text/plain", [("Location", "/login")])
+                return self._arquivo("index.html" if p == "/" else p.lstrip("/"))
+            if not u:
+                return self._json({"erro": "faça login"}, 401)
+            if p == "/api/eu":
+                return self._json({"email": u["email"], "nome": u["nome"], "admin": bool(u["admin"])})
             if p == "/api/meta":
-                ult = c.execute("SELECT MAX(em) FROM coletas").fetchone()[0]
                 return self._json({
                     "regioes": {k: v["nome"] for k, v in REGIOES.items()}, "ufs": UFS, "tipos": TIPOS,
                     "total": c.execute("SELECT COUNT(*) FROM imoveis WHERE ativo=1").fetchone()[0],
-                    "ultima_coleta": ult, "agora": time.time()})
+                    "ultima_coleta": c.execute("SELECT MAX(em) FROM coletas").fetchone()[0],
+                    "agora": time.time(), "push": push.iniciar()})
             if p == "/api/filtros":
-                return self._json([{"nome": r["nome"], "filtro": json.loads(r["json"]), "padrao": bool(r["padrao"]),
-                                    "alertar": bool(r["alertar"])}
-                                   for r in c.execute("SELECT * FROM filtros ORDER BY padrao DESC, nome")])
+                return self._json(banco.listar_filtros(c, u["id"]))
             if p == "/api/alertas":
-                return self._json(banco.listar_alertas(c))
+                return self._json(banco.listar_alertas(c, u["id"]))
             if p == "/api/status":
                 return self._json(coleta.ESTADO)
-            arq = ESTATICO / ("index.html" if p == "/" else p.lstrip("/"))
-            if arq.resolve().parent == ESTATICO.resolve() and arq.is_file():
-                tipo = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png",
-                        ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json"}.get(arq.suffix, "text/plain")
-                b = arq.read_bytes()
-                self.send_response(200)
-                self.send_header("Content-Type", tipo + ("" if arq.suffix == ".png" else "; charset=utf-8"))
-                self.send_header("Content-Length", str(len(b)))
-                self.end_headers()
-                return self.wfile.write(b)
             self._json({"erro": "não encontrado"}, 404)
 
-        def do_POST(self):
-            p = self.path
-            if p == "/api/buscar":
-                d = self._corpo()
-                return self._json(banco.buscar(c, d.get("filtro"), d.get("limite", 60), d.get("deslocamento", 0)))
-            if p == "/api/filtros":
-                d = self._corpo()
-                if d.get("padrao"):
-                    c.execute("UPDATE filtros SET padrao=0")
-                c.execute("INSERT OR REPLACE INTO filtros (nome, json, padrao, alertar) VALUES (?,?,?,?)",
-                          (d["nome"], json.dumps(d["filtro"]), int(bool(d.get("padrao"))), int(bool(d.get("alertar")))))
-                c.commit()
-                return self._json({"ok": True})
-            if p == "/api/importar":
-                n = int(self.headers.get("Content-Length") or 0)
-                try:
-                    itens = caixa.ler_lista(self.rfile.read(n))
-                except ValueError as e:
-                    return self._json({"erro": str(e)}, 400)
-                ufs = sorted({i["uf"] for i in itens})
-                inicio = time.time()
-                ja_tinha = c.execute("SELECT 1 FROM imoveis WHERE fonte='caixa' LIMIT 1").fetchone()
-                for uf in ufs:
-                    banco.salvar_lista(c, "caixa", uf, [i for i in itens if i["uf"] == uf])
-                novos = banco.gerar_alertas(c, inicio) if ja_tinha else 0
-                return self._json({"importados": len(itens), "ufs": ufs, "novos_alertas": novos})
-            if p == "/api/alertas/lidas":
-                c.execute("UPDATE alertas SET lido=1")
-                c.commit()
-                return self._json({"ok": True})
-            if p == "/api/coletar":
-                d = self._corpo()
-                return self._json({"iniciou": coleta.em_segundo_plano(c, ufs=d.get("ufs"))})
+        # ---------- POST / DELETE ----------
+        def _protegido(self):
+            # Pedidos de outros sites não conseguem mandar este cabeçalho sem pré-autorização (proteção CSRF).
+            if self.headers.get("X-App") != "1":
+                self._json({"erro": "pedido recusado"}, 403)
+                return False
+            return True
+
+        def _post(self):
+            if not self._protegido():
+                return
+            p = self.path.split("?")[0]
+            try:
+                if p == "/api/entrar":
+                    ip = self._ip()
+                    if not limitador.permitido(ip):
+                        return self._json({"erro": "Muitas tentativas. Tente de novo em 15 minutos."}, 429)
+                    d = self._corpo()
+                    try:
+                        token = contas.entrar(c, d.get("email", ""), d.get("senha", ""))
+                    except contas.ErroConta as e:
+                        limitador.registrar(ip)
+                        return self._json({"erro": str(e)}, 400)
+                    return self._json({"ok": True}, extras=[self._cookie(token, contas.DURACAO_SESSAO)])
+                if p == "/api/cadastrar":
+                    ip = self._ip()
+                    if not limitador.permitido(ip):
+                        return self._json({"erro": "Muitas tentativas. Tente de novo em 15 minutos."}, 429)
+                    d = self._corpo()
+                    try:
+                        uid = contas.cadastrar(c, d.get("email", ""), d.get("nome", ""), d.get("senha", ""), d.get("convite", ""))
+                    except contas.ErroConta as e:
+                        limitador.registrar(ip)
+                        return self._json({"erro": str(e)}, 400)
+                    banco.preparar_usuario(c, uid)
+                    token = contas.entrar(c, d["email"], d["senha"])
+                    return self._json({"ok": True}, extras=[self._cookie(token, contas.DURACAO_SESSAO)])
+                if p == "/api/sair":
+                    contas.sair(c, self._token())
+                    return self._json({"ok": True}, extras=[self._cookie("", 0)])
+
+                u = self._usuario()
+                if not u:
+                    return self._json({"erro": "faça login"}, 401)
+                if p == "/api/buscar":
+                    d = self._corpo()
+                    return self._json(banco.buscar(c, d.get("filtro"), min(int(d.get("limite", 60)), 200),
+                                                   int(d.get("deslocamento", 0))))
+                if p == "/api/filtros":
+                    d = self._corpo()
+                    if not (d.get("nome") or "").strip():
+                        return self._json({"erro": "dê um nome ao filtro"}, 400)
+                    banco.salvar_filtro(c, u["id"], d["nome"], d.get("filtro") or {}, bool(d.get("padrao")), bool(d.get("alertar")))
+                    return self._json({"ok": True})
+                if p == "/api/alertas/lidas":
+                    banco.marcar_lidos(c, u["id"])
+                    return self._json({"ok": True})
+                if p == "/api/push/inscrever":
+                    push.inscrever(c, u["id"], self._corpo())
+                    return self._json({"ok": True})
+                if p == "/api/push/testar":
+                    n = push.enviar(c, u["id"], "Notificações ativadas",
+                                    "Você será avisado quando entrar um imóvel nos seus filtros.")
+                    return self._json({"enviados": n})
+
+                if not u["admin"]:
+                    return self._json({"erro": "só o administrador pode fazer isso"}, 403)
+                if p == "/api/importar":
+                    try:
+                        itens = caixa.ler_lista(self._bruto())
+                    except ValueError as e:
+                        return self._json({"erro": str(e)}, 400)
+                    ufs = sorted({i["uf"] for i in itens})
+                    inicio = time.time()
+                    ja_tinha = c.execute("SELECT 1 FROM imoveis WHERE fonte='caixa' LIMIT 1").fetchone()
+                    for uf in ufs:
+                        banco.salvar_lista(c, "caixa", uf, [i for i in itens if i["uf"] == uf])
+                    novos = banco.gerar_alertas(c, inicio) if ja_tinha else {}
+                    push.avisar_novos(c, novos)
+                    return self._json({"importados": len(itens), "ufs": ufs,
+                                       "novos_alertas": sum(len(v) for v in novos.values())})
+                if p == "/api/coletar":
+                    return self._json({"iniciou": coleta.em_segundo_plano(c)})
+            except (ValueError, json.JSONDecodeError) as e:
+                return self._json({"erro": f"pedido inválido: {e}"}, 400)
             self._json({"erro": "não encontrado"}, 404)
 
-        def do_DELETE(self):
+        def _delete(self):
+            if not self._protegido():
+                return
+            u = self._usuario()
+            if not u:
+                return self._json({"erro": "faça login"}, 401)
             if self.path.startswith("/api/filtros/"):
-                c.execute("DELETE FROM filtros WHERE nome=?", (unquote(self.path[len("/api/filtros/"):]),))
-                c.commit()
+                banco.apagar_filtro(c, u["id"], unquote(self.path[len("/api/filtros/"):]))
                 return self._json({"ok": True})
             self._json({"erro": "não encontrado"}, 404)
 
     return H
 
 
-def servir(c, host="127.0.0.1", porta=8000):
+def servir(c, host=None, porta=None):
+    host = host or os.environ.get("HOST", "127.0.0.1")
+    porta = int(porta or os.environ.get("PORT", 8000))
+    push.iniciar()
     srv = ThreadingHTTPServer((host, porta), criar(c))
-    print(f"Painel em http://{host}:{porta}  (Ctrl+C para sair)", flush=True)
+    print(f"Painel em http://{'127.0.0.1' if host == '0.0.0.0' else host}:{porta}  (Ctrl+C para sair)", flush=True)
     srv.serve_forever()

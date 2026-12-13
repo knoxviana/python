@@ -87,17 +87,37 @@
   .modal p { color:var(--suave); margin:0 0 14px; font-size:13px; }
   .modal .acoes { display:flex; gap:8px; justify-content:flex-end; margin-top:16px; }
   .modal .acoes .prim { background:var(--preto); color:#fff; }
-  @media (max-width:800px){ main{grid-template-columns:1fr;} aside{position:static;max-height:none;} section{padding:16px;} }
+  .filtros-cel { display:none; }
+  @media (max-width:800px){
+    header { flex-wrap:wrap; gap:6px; padding:10px 12px; }
+    header h1 { font-size:16px; flex:1 1 auto; order:1; }
+    header button { padding:6px 11px !important; font-size:13px; }
+    header .filtros-cel { order:0; }
+    header #btnSino { order:2; }
+    header #btnSair { order:3; }
+    header .info { order:9; width:100%; margin:0; font-size:10.5px; }
+    header #btnImportar, header #btnColetar { display:none; }
+    .filtros-cel { display:inline-block; }
+    main { grid-template-columns:1fr; }
+    aside { position:fixed; inset:0; z-index:25; max-height:none; display:none; padding-bottom:90px; }
+    aside.aberto { display:block; }
+    aside .fechar { display:block !important; position:fixed; left:16px; right:16px; bottom:16px; padding:13px; background:var(--preto); color:#fff; box-shadow:0 4px 16px rgba(0,0,0,.25); }
+    section { padding:14px; }
+    .topo .cont { font-size:24px; }
+    .grade { grid-template-columns:1fr; }
+  }
 </style>
 </head>
 <body>
 <header>
+  <button id="btnFiltros" class="sec filtros-cel">Filtros</button>
   <h1>Scanner de <span>Leilões</span></h1>
   <span class="info" id="info"></span>
   <button id="btnSino" class="sino" title="Alertas">🔔<span class="num" id="numAlertas"></span></button>
   <input type="file" id="arqCaixa" accept=".csv" hidden>
   <button id="btnImportar" class="sec" title="Planilha baixada do site da Caixa">Importar lista da Caixa</button>
   <button id="btnColetar">Atualizar dados</button>
+  <button id="btnSair" class="sec" title="Sair">Sair</button>
 </header>
 <div class="painel-alertas" id="painelAlertas" hidden>
   <h4>Alertas <button id="btnLidas">Marcar como lidos</button></h4>
@@ -115,7 +135,7 @@
   </div>
 </div>
 <main>
-<aside>
+<aside id="aside">
   <h3>Filtros salvos</h3>
   <div class="salvos">
     <select id="salvos"></select>
@@ -155,6 +175,7 @@
     <option value="">Todos</option><option value="1">Novos nas últimas 24h</option>
     <option value="7">Novos nos últimos 7 dias</option><option value="30">Novos nos últimos 30 dias</option>
   </select>
+  <button class="fechar" id="btnFecharFiltros" style="display:none">Ver resultados</button>
 </aside>
 
 <section>
@@ -183,8 +204,11 @@ const NOME_FONTE = Object.fromEntries(FONTES);
 const dataBR = d => d ? d.split("-").reverse().join("/") : "";
 
 async function api(url, corpo, metodo) {
-  const r = await fetch(url, corpo !== undefined ? {method: metodo || "POST", headers:{"Content-Type":"application/json"},
-                                         body: JSON.stringify(corpo)} : {method: metodo || "GET"});
+  metodo = metodo || (corpo !== undefined ? "POST" : "GET");
+  const op = {method: metodo, headers: {"X-App": "1"}};
+  if (corpo !== undefined) { op.headers["Content-Type"] = "application/json"; op.body = JSON.stringify(corpo); }
+  const r = await fetch(url, op);
+  if (r.status === 401) { location.href = "/login"; throw new Error("sessão expirada"); }
   return r.json();
 }
 
@@ -279,7 +303,14 @@ async function atualizarInfo() {
   return st.rodando;
 }
 
+let eu = {};
 async function iniciar() {
+  eu = await api("/api/eu");
+  if (!eu.admin) { $("btnImportar").hidden = true; $("btnColetar").hidden = true; }
+  $("btnSair").title = `Sair (${eu.email})`;
+  $("btnSair").onclick = async () => { await api("/api/sair", {}); location.href = "/login"; };
+  $("btnFiltros").onclick = () => $("aside").classList.add("aberto");
+  $("btnFecharFiltros").onclick = () => $("aside").classList.remove("aberto");
   await atualizarInfo();
   $("regioes").innerHTML = Object.entries(meta.regioes).map(([k,n]) => `<label class="ck"><input type="checkbox" value="${k}"> ${n}</label>`).join("");
   $("ufs").innerHTML = meta.ufs.map(u => `<label class="ck"><input type="checkbox" value="${u}">${u}</label>`).join("");
@@ -311,6 +342,7 @@ async function iniciar() {
   document.addEventListener("click", e => { if (!$("painelAlertas").hidden && !e.target.closest("#painelAlertas, #btnSino")) $("painelAlertas").hidden = true; });
   navigator.serviceWorker?.addEventListener("message", e => { if (e.data?.abrirAlertas) { $("painelAlertas").hidden = false; carregarAlertas(); } });
   if (new URLSearchParams(location.search).has("alertas")) { $("painelAlertas").hidden = false; }
+  if ("Notification" in window && Notification.permission === "granted") inscreverPush(false).catch(() => {});
   await carregarAlertas(true);
   setInterval(() => carregarAlertas(), 60000);
   $("btnApagar").onclick = async () => {
@@ -322,7 +354,7 @@ async function iniciar() {
   $("btnImportar").onclick = () => $("arqCaixa").click();
   $("arqCaixa").onchange = async () => {
     const arq = $("arqCaixa").files[0]; if (!arq) return;
-    const r = await (await fetch("/api/importar", {method:"POST", body: await arq.arrayBuffer()})).json();
+    const r = await (await fetch("/api/importar", {method:"POST", headers:{"X-App":"1"}, body: await arq.arrayBuffer()})).json();
     alert(r.erro ? "Não consegui ler o arquivo: " + r.erro : `${r.importados} imóveis da Caixa importados (${r.ufs.join(", ")}).`);
     $("arqCaixa").value = ""; await atualizarInfo(); buscar(); carregarAlertas();
   };
@@ -349,16 +381,37 @@ async function carregarAlertas(primeira) {
     </a>`).join("") : `<p class="s" style="color:var(--suave)">Nenhum alerta ainda. Quando entrar um imóvel novo que bata com um filtro com 🔔, ele aparece aqui.</p>`;
   const novos = r.itens.filter(i => !i.lido && jaVistos && !jaVistos.has(i.filtro + i.id));
   jaVistos = new Set(r.itens.map(i => i.filtro + i.id));
-  if (!primeira && novos.length) notificar(novos);
+  if (!primeira && novos.length && !pushAtivo) notificar(novos);
 }
 
+let pushAtivo = false;
+function chaveParaBytes(b64) {
+  const pad = "=".repeat((4 - b64.length % 4) % 4);
+  const bruto = atob((b64 + pad).replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from([...bruto].map(c => c.charCodeAt(0)));
+}
+async function inscreverPush(testar) {
+  if (!meta?.push || !("PushManager" in window)) return false;
+  const reg = await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) sub = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: chaveParaBytes(meta.push)});
+  await api("/api/push/inscrever", sub.toJSON());
+  pushAtivo = true;
+  if (testar) await api("/api/push/testar", {});
+  return true;
+}
 async function pedirPermissao() {
-  if (!("Notification" in window)) return alert("Este navegador não suporta notificações.");
+  if (!("Notification" in window)) {
+    return alert(/iPhone|iPad/.test(navigator.userAgent)
+      ? "No iPhone: toque em Compartilhar → \"Adicionar à Tela de Início\", abra o app pela tela inicial e ative de novo."
+      : "Este navegador não suporta notificações.");
+  }
   const p = await Notification.requestPermission();
   $("avisoNotif").hidden = p === "granted";
-  if (p === "granted") notificar(null, "Notificações ativadas", "Você será avisado quando entrar um imóvel nos seus filtros.");
+  if (p !== "granted") return;
+  try { if (await inscreverPush(true)) return; } catch (e) { console.error(e); }
+  notificar(null, "Notificações ativadas", "Você será avisado enquanto o app estiver aberto.");
 }
-
 async function notificar(novos, titulo, corpo) {
   if (!("Notification" in window) || Notification.permission !== "granted") return;
   if (novos) {
