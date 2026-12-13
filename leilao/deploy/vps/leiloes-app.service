@@ -1,0 +1,18 @@
+[Unit]
+Description=Leiloes: scanner de imoveis de leilao (atras do Caddy)
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=/opt/leiloes/app
+Environment=HOST=172.18.0.1
+Environment=PORT=8796
+Environment=DADOS_DIR=/opt/leiloes/dados
+Environment=FORCAR_HTTPS=1
+EnvironmentFile=-/opt/leiloes/segredos/app.env
+ExecStart=/opt/leiloes/venv/bin/python -m leilao --servidor
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

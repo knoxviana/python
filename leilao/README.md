@@ -49,6 +49,20 @@ no celular, mesmo com o app fechado. Rodando só no seu computador, chega enquan
   `https://SEU-ENDERECO/login?convite=CODIGO` (o código já vem preenchido).
 - Sem `CODIGO_CONVITE` definido, só a primeira conta pode ser criada.
 
+## Publicar na VPS (igual ao vigia)
+
+Mesmo esquema do vigia: serviço systemd no host, atrás do Caddy que já existe. Não usa Docker e não toca no vigia nem no Cidrall.
+
+1. Na .185, no Git Bash, a partir da raiz deste repositório:
+   `VPS=root@IP-DA-VPS sh leilao/deploy/vps/publicar.sh`
+   - Usa a chave `~/.ssh/aura_vps_ed25519`. Para usar outra, passe `CHAVE=...`.
+   - Instala em /opt/leiloes, cria o serviço `leiloes-app` em 172.18.0.1:8796 e mostra o código de convite.
+2. Só na primeira vez: acrescente o bloco de `leilao/deploy/vps/Caddyfile.bloco` ao Caddyfile, troque DOMINIO pelo endereço, valide e recarregue o Caddy.
+3. Abra `https://DOMINIO/login?convite=CODIGO` e crie a sua conta. A primeira conta é a de administrador.
+
+Para atualizar, rode o passo 1 de novo. Os dados ficam em /opt/leiloes/dados e o código de convite em /opt/leiloes/segredos/app.env.
+Se a nova versão não subir, a anterior fica guardada em /opt/leiloes/app/leilao.antes.
+
 ## Publicar na VPS (Docker)
 
 Pré-requisitos: Docker com Compose e um domínio/subdomínio apontando para o IP da VPS
