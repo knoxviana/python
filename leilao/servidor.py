@@ -37,16 +37,20 @@ def criar(c):
                     "total": c.execute("SELECT COUNT(*) FROM imoveis WHERE ativo=1").fetchone()[0],
                     "ultima_coleta": ult, "agora": time.time()})
             if p == "/api/filtros":
-                return self._json([{"nome": r["nome"], "filtro": json.loads(r["json"]), "padrao": bool(r["padrao"])}
+                return self._json([{"nome": r["nome"], "filtro": json.loads(r["json"]), "padrao": bool(r["padrao"]),
+                                    "alertar": bool(r["alertar"])}
                                    for r in c.execute("SELECT * FROM filtros ORDER BY padrao DESC, nome")])
+            if p == "/api/alertas":
+                return self._json(banco.listar_alertas(c))
             if p == "/api/status":
                 return self._json(coleta.ESTADO)
             arq = ESTATICO / ("index.html" if p == "/" else p.lstrip("/"))
             if arq.resolve().parent == ESTATICO.resolve() and arq.is_file():
-                tipo = {".html": "text/html", ".js": "text/javascript", ".css": "text/css"}.get(arq.suffix, "text/plain")
+                tipo = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png",
+                        ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json"}.get(arq.suffix, "text/plain")
                 b = arq.read_bytes()
                 self.send_response(200)
-                self.send_header("Content-Type", tipo + "; charset=utf-8")
+                self.send_header("Content-Type", tipo + ("" if arq.suffix == ".png" else "; charset=utf-8"))
                 self.send_header("Content-Length", str(len(b)))
                 self.end_headers()
                 return self.wfile.write(b)
@@ -61,8 +65,8 @@ def criar(c):
                 d = self._corpo()
                 if d.get("padrao"):
                     c.execute("UPDATE filtros SET padrao=0")
-                c.execute("INSERT OR REPLACE INTO filtros VALUES (?,?,?)",
-                          (d["nome"], json.dumps(d["filtro"]), int(bool(d.get("padrao")))))
+                c.execute("INSERT OR REPLACE INTO filtros (nome, json, padrao, alertar) VALUES (?,?,?,?)",
+                          (d["nome"], json.dumps(d["filtro"]), int(bool(d.get("padrao"))), int(bool(d.get("alertar")))))
                 c.commit()
                 return self._json({"ok": True})
             if p == "/api/importar":
@@ -72,9 +76,16 @@ def criar(c):
                 except ValueError as e:
                     return self._json({"erro": str(e)}, 400)
                 ufs = sorted({i["uf"] for i in itens})
+                inicio = time.time()
+                ja_tinha = c.execute("SELECT 1 FROM imoveis WHERE fonte='caixa' LIMIT 1").fetchone()
                 for uf in ufs:
                     banco.salvar_lista(c, "caixa", uf, [i for i in itens if i["uf"] == uf])
-                return self._json({"importados": len(itens), "ufs": ufs})
+                novos = banco.gerar_alertas(c, inicio) if ja_tinha else 0
+                return self._json({"importados": len(itens), "ufs": ufs, "novos_alertas": novos})
+            if p == "/api/alertas/lidas":
+                c.execute("UPDATE alertas SET lido=1")
+                c.commit()
+                return self._json({"ok": True})
             if p == "/api/coletar":
                 d = self._corpo()
                 return self._json({"iniciou": coleta.em_segundo_plano(c, ufs=d.get("ufs"))})

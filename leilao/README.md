@@ -18,6 +18,25 @@ Depois disso o painel se atualiza sozinho uma vez por dia enquanto estiver abert
 
 Só atualizar os dados, sem abrir o painel: `python -m leilao coletar` (ou `python -m leilao coletar SC RJ`).
 
+## Instalar como app
+
+Com o painel aberto no Chrome ou no Edge, clique no ícone de instalar na barra de endereço
+(ou menu ⋮ → "Instalar Scanner de Leilões"). Ele vira um app com ícone próprio e janela própria.
+
+## Alertas
+
+- Em **Salvar**, marque **"Me avisar quando entrar imóvel novo"**. Dá para ter vários filtros
+  com alerta (ex.: "Floripa até 400 mil", "Búzios casa desocupada"). Os que têm alerta aparecem com 🔔.
+- Depois de cada atualização dos dados (automática, 1x por dia, ou pelo botão), os imóveis
+  **novos** são comparados com cada filtro com alerta. Se algum bater: notificação do sistema
+  ("Acabou de entrar um imóvel que você está buscando") e o item vai para o 🔔 no topo do app.
+- Clique em **Ativar** no 🔔 para permitir as notificações.
+- Na primeira coleta não há alerta (tudo seria "novo").
+
+**Limite atual:** o servidor roda no seu computador, então o alerta chega enquanto o computador
+estiver ligado com o app aberto (pode estar minimizado). Para receber no celular com o app fechado,
+o servidor precisa ficar hospedado na internet e usar notificação push. Esse é o próximo passo.
+
 ## O que ele faz
 
 1. **Bradesco:** baixa todos os imóveis da Vitrine Bradesco (todos os leiloeiros parceiros:

@@ -81,3 +81,26 @@ class TestesBradesco(unittest.TestCase):
         self.assertEqual((it["uf"], it["tipo"], it["ocupacao"], it["data_leilao"]), ("SC", "Casa", "desocupado", "2026-12-20"))
         self.assertEqual(it["descricao"], "Casa. Desocupado.")
         self.assertIn("vitrinebradesco.com.br/auctions/casa-x", it["link"])
+
+
+class TestesAlertas(unittest.TestCase):
+    def test_alerta_para_imovel_novo(self):
+        import json
+        import time
+        c = banco.conectar(Path(tempfile.mkdtemp()) / "a.db")
+        itens = caixa.ler_lista(FIX.read_text("utf-8"))
+        sc = [i for i in itens if i["uf"] == "SC"]
+        banco.salvar_lista(c, "caixa", "SC", sc)
+        # filtro padrão já vem com alerta ligado; cria outro só para RJ (não deve disparar)
+        c.execute("INSERT INTO filtros (nome, json, padrao, alertar) VALUES (?,?,0,1)",
+                  ("Só Rio", json.dumps(dict(banco.FILTRO_PADRAO, regioes=["rio_zona_sul"]))))
+        time.sleep(0.01)
+        inicio = time.time()
+        novo = dict(sc[0], numero="1000000000099", bairro="CENTRO", preco=150000.0)
+        banco.salvar_lista(c, "caixa", "SC", sc + [novo])
+        self.assertEqual(banco.gerar_alertas(c, inicio), 1)
+        self.assertEqual(banco.gerar_alertas(c, inicio), 0)  # não repete
+        r = banco.listar_alertas(c)
+        self.assertEqual(r["nao_lidas"], 1)
+        self.assertEqual((r["itens"][0]["filtro"], r["itens"][0]["numero"]),
+                         ("Minhas regiões — sem problemas", "1000000000099"))

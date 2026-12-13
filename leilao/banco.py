@@ -28,7 +28,9 @@ CREATE TABLE IF NOT EXISTS imoveis (
   primeiro_visto REAL, ultimo_visto REAL, ativo INTEGER DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_loc ON imoveis(uf, cidade_norm);
-CREATE TABLE IF NOT EXISTS filtros (nome TEXT PRIMARY KEY, json TEXT, padrao INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS filtros (nome TEXT PRIMARY KEY, json TEXT, padrao INTEGER DEFAULT 0, alertar INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS alertas (filtro TEXT, imovel_id TEXT, em REAL, lido INTEGER DEFAULT 0,
+  PRIMARY KEY (filtro, imovel_id));
 CREATE TABLE IF NOT EXISTS coletas (em REAL, fonte TEXT, uf TEXT, total INTEGER, erro TEXT);
 """
 
@@ -39,12 +41,14 @@ def conectar(caminho=None) -> sqlite3.Connection:
     c = sqlite3.connect(p, check_same_thread=False)
     c.row_factory = sqlite3.Row
     c.executescript(ESQUEMA)
+    if "alertar" not in {r[1] for r in c.execute("PRAGMA table_info(filtros)")}:
+        c.execute("ALTER TABLE filtros ADD COLUMN alertar INTEGER DEFAULT 0")
     colunas = {r[1] for r in c.execute("PRAGMA table_info(imoveis)")}
     for col in ("data_leilao", "imagem"):
         if col not in colunas:
             c.execute(f"ALTER TABLE imoveis ADD COLUMN {col} TEXT")
     if not c.execute("SELECT 1 FROM filtros").fetchone():
-        c.execute("INSERT INTO filtros VALUES (?,?,1)",
+        c.execute("INSERT INTO filtros (nome, json, padrao, alertar) VALUES (?,?,1,1)",
                   ("Minhas regiões — sem problemas", json.dumps(FILTRO_PADRAO)))
         c.commit()
     return c
@@ -143,6 +147,9 @@ def buscar(c, f: dict, limite=60, deslocamento=0) -> dict:
         w.append("fgts='sim'")
     if f.get("somente_analisados"):
         w.append("detalhe_status='ok'")
+    if f.get("_desde"):
+        w.append("primeiro_visto>=?")
+        args.append(float(f["_desde"]))
     if f.get("novos_dias"):
         w.append("primeiro_visto>=?")
         args.append(time.time() - float(f["novos_dias"]) * 86400)
@@ -153,3 +160,22 @@ def buscar(c, f: dict, limite=60, deslocamento=0) -> dict:
     linhas = c.execute(f"SELECT * FROM imoveis WHERE {where} ORDER BY {ordem} LIMIT ? OFFSET ?",
                        [*args, limite, deslocamento]).fetchall()
     return {"total": total, "itens": [dict(l) for l in linhas]}
+
+
+def gerar_alertas(c, desde: float) -> int:
+    """Para cada filtro com alerta ligado, registra os imóveis que entraram a partir de `desde`."""
+    novos = 0
+    for r in c.execute("SELECT nome, json FROM filtros WHERE alertar=1").fetchall():
+        f = dict(json.loads(r["json"]), _desde=desde)
+        for i in buscar(c, f, limite=500)["itens"]:
+            cur = c.execute("INSERT OR IGNORE INTO alertas VALUES (?,?,?,0)", (r["nome"], i["id"], time.time()))
+            novos += cur.rowcount
+    c.commit()
+    return novos
+
+
+def listar_alertas(c, limite=50) -> dict:
+    linhas = c.execute("""SELECT a.filtro, a.em, a.lido, i.* FROM alertas a JOIN imoveis i ON i.id = a.imovel_id
+                          ORDER BY a.em DESC LIMIT ?""", (limite,)).fetchall()
+    nao_lidas = c.execute("SELECT COUNT(*) FROM alertas WHERE lido=0").fetchone()[0]
+    return {"nao_lidas": nao_lidas, "itens": [dict(l) for l in linhas]}

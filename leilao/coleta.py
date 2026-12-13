@@ -18,6 +18,9 @@ def _log(msg):
 def coletar(c, ufs=None, detalhes="regioes", max_detalhes=300, pausa=1.0):
     with _trava:
         ESTADO.update(rodando=True, erros=[])
+        inicio = time.time()
+        # na primeira coleta tudo é "novo": não dispara alerta para não inundar
+        fontes_com_dados = {r[0] for r in c.execute("SELECT DISTINCT fonte FROM imoveis")}
         try:
             ufs = ufs or UFS
             # 1) Caixa — arquivos baixados à mão (dados/entrada/Lista_imoveis_XX.csv) têm prioridade
@@ -46,7 +49,16 @@ def coletar(c, ufs=None, detalhes="regioes", max_detalhes=300, pausa=1.0):
             except Exception as e:  # noqa: BLE001
                 ESTADO["erros"].append(f"Bradesco: {e}")
                 _log(f"Bradesco: ERRO {e}")
-            # 3) detalhes (ocupação, despesas, financiamento) dos imóveis que interessam
+            # 3) alertas: imóveis novos que batem com algum filtro com alerta ligado
+            # (antes da análise de detalhe; os que forem eliminados depois continuam listados)
+            if fontes_com_dados:
+                c.execute("UPDATE imoveis SET primeiro_visto=? WHERE primeiro_visto>=? AND fonte NOT IN (%s)"
+                          % ",".join("?" * len(fontes_com_dados)), [inicio - 1, inicio, *fontes_com_dados])
+                n = banco.gerar_alertas(c, inicio)
+                ESTADO["novos_alertas"] = n
+                if n:
+                    _log(f"{n} imóvel(is) novo(s) nos seus alertas")
+            # 4) detalhes (ocupação, despesas, financiamento) dos imóveis que interessam
             if detalhes == "nenhum":
                 return
             f = dict(banco.FILTRO_PADRAO, todo_brasil=(detalhes == "todos"), fontes=["caixa"],

@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scanner de Leilões de Imóveis</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#111111">
+<link rel="icon" href="/icone-192.png">
+<link rel="apple-touch-icon" href="/icone-192.png">
 <style>
   :root { --creme:#faf7f1; --creme2:#f3ede2; --card:#fffdf9; --preto:#111111; --texto:#1a1a1a; --suave:#6b6459;
           --borda:#e7dfd2; --laranja:#c8632b; --laranja-claro:#f6e3d4; --verde:#3f7d3a; --vermelho:#b42318;
@@ -62,6 +66,27 @@
   .vazio { padding:48px; text-align:center; color:var(--suave); background:var(--card); border:1.5px dashed var(--suave); border-radius:16px; }
   .mais { margin:20px auto; display:block; background:var(--preto); color:#fff; }
   .mais[hidden] { display:none; }
+  .sino { position:relative; background:transparent !important; border:1.5px solid #4a4a4a !important; padding:8px 12px !important; font-size:16px; }
+  .sino .num { position:absolute; top:-6px; right:-6px; background:var(--laranja); color:#fff; font:700 11px var(--mono); border-radius:999px; padding:2px 6px; }
+  .sino .num:empty { display:none; }
+  .painel-alertas { position:fixed; top:64px; right:16px; width:min(420px, calc(100vw - 32px)); max-height:75vh; overflow-y:auto; z-index:20;
+                    background:var(--card); border:1.5px solid var(--preto); border-radius:16px; box-shadow:8px 8px 0 var(--laranja-claro); padding:16px; }
+  .painel-alertas[hidden], .modal[hidden] { display:none; }
+  .painel-alertas h4 { margin:0 0 10px; font-size:18px; font-weight:800; letter-spacing:-.02em; display:flex; align-items:center; gap:8px; }
+  .painel-alertas h4 button { margin-left:auto; font-size:12px; padding:5px 10px; }
+  .alerta { display:block; text-decoration:none; color:inherit; border-top:1px solid var(--borda); padding:10px 0; }
+  .alerta.novo .t::before { content:"● "; color:var(--laranja); }
+  .alerta .f { font:600 10.5px var(--mono); letter-spacing:.1em; text-transform:uppercase; color:var(--laranja); }
+  .alerta .t { font-weight:700; }
+  .alerta .s { color:var(--suave); font-size:13px; }
+  .aviso-notif { background:var(--preto); color:#fff; border-radius:12px; padding:10px 12px; font-size:13px; margin-bottom:10px; display:flex; gap:8px; align-items:center; }
+  .aviso-notif button { background:var(--laranja); color:#fff; border:0; font-size:12px; padding:6px 10px; margin-left:auto; white-space:nowrap; }
+  .modal { position:fixed; inset:0; background:rgba(17,17,17,.45); display:flex; align-items:center; justify-content:center; z-index:30; }
+  .modal .caixa { background:var(--card); border:1.5px solid var(--preto); border-radius:18px; padding:22px; width:min(420px, calc(100vw - 32px)); box-shadow:8px 8px 0 var(--laranja); }
+  .modal h4 { margin:0 0 4px; font-size:22px; font-weight:800; letter-spacing:-.03em; }
+  .modal p { color:var(--suave); margin:0 0 14px; font-size:13px; }
+  .modal .acoes { display:flex; gap:8px; justify-content:flex-end; margin-top:16px; }
+  .modal .acoes .prim { background:var(--preto); color:#fff; }
   @media (max-width:800px){ main{grid-template-columns:1fr;} aside{position:static;max-height:none;} section{padding:16px;} }
 </style>
 </head>
@@ -69,10 +94,26 @@
 <header>
   <h1>Scanner de <span>Leilões</span></h1>
   <span class="info" id="info"></span>
+  <button id="btnSino" class="sino" title="Alertas">🔔<span class="num" id="numAlertas"></span></button>
   <input type="file" id="arqCaixa" accept=".csv" hidden>
   <button id="btnImportar" class="sec" title="Planilha baixada do site da Caixa">Importar lista da Caixa</button>
   <button id="btnColetar">Atualizar dados</button>
 </header>
+<div class="painel-alertas" id="painelAlertas" hidden>
+  <h4>Alertas <button id="btnLidas">Marcar como lidos</button></h4>
+  <div class="aviso-notif" id="avisoNotif" hidden>Receba uma notificação quando entrar imóvel novo.<button id="btnNotif">Ativar</button></div>
+  <div id="listaAlertas"></div>
+</div>
+<div class="modal" id="modalSalvar" hidden>
+  <div class="caixa">
+    <h4>Salvar filtro</h4>
+    <p>Você pode ter vários filtros, cada um com seu alerta.</p>
+    <input type="text" id="nomeFiltro" placeholder="Ex.: Floripa até 400 mil">
+    <label class="ck" style="margin-top:12px"><input type="checkbox" id="optAlertar" checked> <b>Me avisar quando entrar imóvel novo</b></label>
+    <label class="ck"><input type="checkbox" id="optPadrao"> Abrir o app com este filtro</label>
+    <div class="acoes"><button id="btnCancelar">Cancelar</button><button class="prim" id="btnConfirmar">Salvar</button></div>
+  </div>
+</div>
 <main>
 <aside>
   <h3>Filtros salvos</h3>
@@ -222,7 +263,7 @@ async function buscar(mais) {
 
 async function carregarSalvos(selecionar) {
   filtros = await api("/api/filtros");
-  $("salvos").innerHTML = filtros.map(f => `<option>${f.nome}</option>`).join("");
+  $("salvos").innerHTML = filtros.map(f => `<option value="${f.nome}">${f.alertar ? "🔔 " : ""}${f.nome}</option>`).join("");
   const alvo = filtros.find(f => f.nome === selecionar) || filtros.find(f => f.padrao) || filtros[0];
   if (alvo) { $("salvos").value = alvo.nome; aplicarFiltro(alvo.filtro); }
 }
@@ -249,13 +290,29 @@ async function iniciar() {
   let tempo; document.querySelector("aside").addEventListener("input", e => { if (e.target.type !== "checkbox") { clearTimeout(tempo); tempo = setTimeout(buscar, 400); } });
   $("ordem").onchange = () => buscar();
   $("salvos").onchange = () => { aplicarFiltro(filtros.find(f => f.nome === $("salvos").value).filtro); buscar(); };
-  $("btnSalvar").onclick = async () => {
-    const nome = prompt("Nome do filtro:", $("salvos").value);
-    if (!nome) return;
-    const padrao = confirm("Abrir o painel com este filtro por padrão?");
-    await api("/api/filtros", {nome, filtro: lerFiltro(), padrao});
+  $("btnSalvar").onclick = () => {
+    const atual = filtros.find(f => f.nome === $("salvos").value);
+    $("nomeFiltro").value = atual ? atual.nome : "";
+    $("optAlertar").checked = atual ? atual.alertar : true;
+    $("optPadrao").checked = atual ? atual.padrao : false;
+    $("modalSalvar").hidden = false; $("nomeFiltro").focus();
+  };
+  $("btnCancelar").onclick = () => $("modalSalvar").hidden = true;
+  $("btnConfirmar").onclick = async () => {
+    const nome = $("nomeFiltro").value.trim(); if (!nome) return $("nomeFiltro").focus();
+    await api("/api/filtros", {nome, filtro: lerFiltro(), padrao: $("optPadrao").checked, alertar: $("optAlertar").checked});
+    $("modalSalvar").hidden = true;
+    if ($("optAlertar").checked) pedirPermissao();
     carregarSalvos(nome);
   };
+  $("btnSino").onclick = () => { $("painelAlertas").hidden = !$("painelAlertas").hidden; if (!$("painelAlertas").hidden) carregarAlertas(); };
+  $("btnLidas").onclick = async () => { await api("/api/alertas/lidas", {}); carregarAlertas(); };
+  $("btnNotif").onclick = () => pedirPermissao();
+  document.addEventListener("click", e => { if (!$("painelAlertas").hidden && !e.target.closest("#painelAlertas, #btnSino")) $("painelAlertas").hidden = true; });
+  navigator.serviceWorker?.addEventListener("message", e => { if (e.data?.abrirAlertas) { $("painelAlertas").hidden = false; carregarAlertas(); } });
+  if (new URLSearchParams(location.search).has("alertas")) { $("painelAlertas").hidden = false; }
+  await carregarAlertas(true);
+  setInterval(() => carregarAlertas(), 60000);
   $("btnApagar").onclick = async () => {
     if (!confirm(`Apagar o filtro "${$("salvos").value}"?`)) return;
     await api("/api/filtros/" + encodeURIComponent($("salvos").value), undefined, "DELETE");
@@ -267,16 +324,55 @@ async function iniciar() {
     const arq = $("arqCaixa").files[0]; if (!arq) return;
     const r = await (await fetch("/api/importar", {method:"POST", body: await arq.arrayBuffer()})).json();
     alert(r.erro ? "Não consegui ler o arquivo: " + r.erro : `${r.importados} imóveis da Caixa importados (${r.ufs.join(", ")}).`);
-    $("arqCaixa").value = ""; await atualizarInfo(); buscar();
+    $("arqCaixa").value = ""; await atualizarInfo(); buscar(); carregarAlertas();
   };
   $("btnColetar").onclick = async () => {
     await api("/api/coletar", {});
     const t = setInterval(async () => { if (!(await atualizarInfo())) { clearInterval(t); buscar();
+      carregarAlertas();
       if (ultimoStatus.erros.length) alert("Atualização concluída, com avisos:\n\n" + ultimoStatus.erros.join("\n")); } }, 2000);
     atualizarInfo();
   };
   buscar();
 }
+// ---------- alertas e notificações ----------
+let jaVistos = null;
+async function carregarAlertas(primeira) {
+  const r = await api("/api/alertas");
+  $("numAlertas").textContent = r.nao_lidas || "";
+  $("avisoNotif").hidden = !("Notification" in window) || Notification.permission === "granted";
+  $("listaAlertas").innerHTML = r.itens.length ? r.itens.map(i => `
+    <a class="alerta ${i.lido ? "" : "novo"}" href="${i.link || "#"}" target="_blank" rel="noopener">
+      <div class="f">${i.filtro} · ${new Date(i.em*1000).toLocaleString("pt-BR", {dateStyle:"short", timeStyle:"short"})}</div>
+      <div class="t">${i.tipo} em ${i.cidade}/${i.uf} — ${i.bairro || ""}</div>
+      <div class="s">${brl(i.preco)}${i.desconto ? ` · -${Math.round(i.desconto)}%` : ""} · ${NOME_FONTE[i.fonte] || i.fonte}</div>
+    </a>`).join("") : `<p class="s" style="color:var(--suave)">Nenhum alerta ainda. Quando entrar um imóvel novo que bata com um filtro com 🔔, ele aparece aqui.</p>`;
+  const novos = r.itens.filter(i => !i.lido && jaVistos && !jaVistos.has(i.filtro + i.id));
+  jaVistos = new Set(r.itens.map(i => i.filtro + i.id));
+  if (!primeira && novos.length) notificar(novos);
+}
+
+async function pedirPermissao() {
+  if (!("Notification" in window)) return alert("Este navegador não suporta notificações.");
+  const p = await Notification.requestPermission();
+  $("avisoNotif").hidden = p === "granted";
+  if (p === "granted") notificar(null, "Notificações ativadas", "Você será avisado quando entrar um imóvel nos seus filtros.");
+}
+
+async function notificar(novos, titulo, corpo) {
+  if (!("Notification" in window) || Notification.permission !== "granted") return;
+  if (novos) {
+    const i = novos[0];
+    titulo = novos.length === 1 ? "Acabou de entrar um imóvel que você está buscando" : `${novos.length} imóveis novos nos seus alertas`;
+    corpo = `${i.tipo} em ${i.cidade}/${i.uf} — ${brl(i.preco)} (${i.filtro})`;
+  }
+  const opcoes = {body: corpo, icon: "/icone-192.png", badge: "/icone-192.png", tag: "leiloes", renotify: true,
+                  data: {url: novos?.length === 1 && novos[0].link ? novos[0].link : "/?alertas=1"}};
+  const reg = await navigator.serviceWorker?.getRegistration();
+  if (reg) reg.showNotification(titulo, opcoes); else new Notification(titulo, opcoes);
+}
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
 iniciar();
 </script>
 </body>
