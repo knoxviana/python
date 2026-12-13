@@ -199,7 +199,7 @@ const CHECKS = ["todo_brasil","excluir_ocupado","excluir_condominio_ilimitado","
 const CAMPOS = ["cidade","texto","preco_min","preco_max","desconto_min","novos_dias","ordem"];
 let ultimoStatus = {erros: []};
 let meta, filtros = [], pagina = 0, agora = Date.now()/1000;
-const FONTES = [["caixa","Caixa"],["bradesco","Bradesco"]];
+const FONTES = [["caixa","Caixa"],["bradesco","Bradesco"],["itau","Itaú"]];
 const NOME_FONTE = Object.fromEntries(FONTES);
 const dataBR = d => d ? d.split("-").reverse().join("/") : "";
 

@@ -3,7 +3,9 @@ import threading
 import time
 from pathlib import Path
 
-from . import banco, bradesco, caixa, push
+import json
+
+from . import banco, bradesco, caixa, mega, push
 from .regioes import UFS
 
 ESTADO = {"rodando": False, "mensagem": "", "erros": []}
@@ -51,8 +53,20 @@ def coletar(c, ufs=None, detalhes="regioes", max_detalhes=300, pausa=1.0):
             except Exception as e:  # noqa: BLE001
                 ESTADO["erros"].append(f"Bradesco: {e}")
                 _log(f"Bradesco: ERRO {e}")
-            # 3) alertas: imóveis novos que batem com algum filtro com alerta ligado
-            # (antes da análise de detalhe; os que forem eliminados depois continuam listados)
+            # 3) Itaú (Mega Leilões, leiloeira da maior parte dos imóveis do Itaú)
+            try:
+                itens = mega.baixar_lista("itau", log=_log)
+                with banco.TRAVA:
+                    banco.salvar_lista(c, "itau", None, itens)
+                _log(f"Itaú: {len(itens)} imóveis")
+            except Exception as e:  # noqa: BLE001
+                ESTADO["erros"].append(f"Itaú: {e}")
+                _log(f"Itaú: ERRO {e}")
+            # 4) detalhes (ocupação, despesas, ação judicial) lidos da página de cada imóvel
+            #    das fontes que só trazem isso no detalhe, nas regiões dos alertas de todos os usuários
+            if detalhes != "nenhum":
+                analisar_detalhes(c, todos=(detalhes == "todos"), maximo=max_detalhes, pausa=pausa)
+            # 5) alertas: imóveis novos que batem com algum filtro com alerta ligado (já com a análise feita)
             with banco.TRAVA:
                 if fontes_com_dados:
                     c.execute("UPDATE imoveis SET primeiro_visto=? WHERE primeiro_visto>=? AND fonte NOT IN (%s)"
@@ -63,27 +77,40 @@ def coletar(c, ufs=None, detalhes="regioes", max_detalhes=300, pausa=1.0):
                     if n:
                         _log(f"{n} alerta(s) novo(s) para {len(novos)} usuário(s)")
                         push.avisar_novos(c, novos)
-            # 4) detalhes (ocupação, despesas, financiamento) dos imóveis que interessam
-            if detalhes == "nenhum":
-                return
-            f = dict(banco.FILTRO_PADRAO, todo_brasil=(detalhes == "todos"), fontes=["caixa"],
-                     excluir_ocupado=False, excluir_condominio_ilimitado=False, excluir_acao_judicial=False)
-            alvo = [i for i in banco.buscar(c, f, limite=100000)["itens"]
-                    if i["link"] and (not i["detalhe_em"] or time.time() - i["detalhe_em"] > 7 * 86400)]
-            alvo = alvo[:max_detalhes]
-            for n, i in enumerate(alvo, 1):
-                _log(f"Analisando imóvel {n}/{len(alvo)}: {i['cidade']} — {i['bairro']}")
-                try:
-                    ana, edital = caixa.analisar_detalhe(caixa.baixar(i["link"], timeout=30))
-                    with banco.TRAVA:
-                        banco.salvar_analise(c, i["id"], ana, "ok", edital)
-                except Exception as e:  # noqa: BLE001
-                    with banco.TRAVA:
-                        banco.salvar_analise(c, i["id"], {}, f"erro: {e}")
-                time.sleep(pausa)
         finally:
             ESTADO["rodando"] = False
             _log("Coleta concluída" + (f" com {len(ESTADO['erros'])} erro(s)" if ESTADO["erros"] else ""))
+
+
+ANALISADORES = {
+    "caixa": lambda url: caixa.analisar_detalhe(caixa.baixar(url, timeout=30)),
+    "itau": lambda url: mega.analisar_detalhe(mega.baixar(url))[:2],
+}
+
+
+def analisar_detalhes(c, todos=False, maximo=300, pausa=1.0):
+    sem_risco = dict(excluir_ocupado=False, excluir_condominio_ilimitado=False, excluir_tributos_comprador=False,
+                     excluir_acao_judicial=False, exigir_financiamento=False, exigir_fgts=False,
+                     somente_analisados=False, novos_dias=None, fontes=list(ANALISADORES))
+    with banco.TRAVA:
+        filtros = [banco.FILTRO_PADRAO] + [json.loads(r[0]) for r in c.execute("SELECT json FROM filtros WHERE alertar=1")]
+        alvo = {}
+        for f in filtros:
+            f = dict(f, **sem_risco, todo_brasil=todos or f.get("todo_brasil", False))
+            for i in banco.buscar(c, f, limite=100000)["itens"]:
+                if i["link"] and (not i["detalhe_em"] or time.time() - i["detalhe_em"] > 7 * 86400):
+                    alvo[i["id"]] = i
+    alvo = list(alvo.values())[:maximo]
+    for n, i in enumerate(alvo, 1):
+        _log(f"Analisando imóvel {n}/{len(alvo)}: {i['cidade']} — {i['bairro']}")
+        try:
+            ana, edital = ANALISADORES[i["fonte"]](i["link"])
+            with banco.TRAVA:
+                banco.salvar_analise(c, i["id"], ana, "ok", edital)
+        except Exception as e:  # noqa: BLE001
+            with banco.TRAVA:
+                banco.salvar_analise(c, i["id"], {}, f"erro: {e}")
+        time.sleep(pausa)
 
 
 def em_segundo_plano(c, **kw):

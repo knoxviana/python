@@ -87,8 +87,11 @@ Os dados ficam no volume Docker `dados` (sobrevive a atualizações). Backup:
 1. **Bradesco:** baixa todos os imóveis da Vitrine Bradesco (todos os leiloeiros parceiros:
    Zuk, Mega Leilões, Pestana, Freitas...). A ocupação, as dívidas e as ações judiciais
    vêm da descrição do anúncio. O Bradesco não informa o valor de avaliação, então não há % de desconto.
+   **Itaú:** imóveis do Itaú na Mega Leilões (onde está a maior parte deles). A ocupação e as ações
+   judiciais vêm da página de cada imóvel, analisada para as regiões dos alertas. Pelo edital do Itaú,
+   não aceita FGTS nem financiamento (só à vista).
    **Caixa:** baixa a lista pública de cada estado (preço, avaliação, desconto, modalidade).
-2. Para os imóveis da Caixa nas **suas regiões**, abre a página de cada um e lê:
+2. Para os imóveis da Caixa e do Itaú nas regiões dos alertas, abre a página de cada um e lê:
    ocupado/desocupado, quem paga condomínio e IPTU atrasados, se aceita financiamento/FGTS
    e se há ação judicial. Até 300 imóveis por rodada, 1 por segundo; reanalisa a cada 7 dias.
 3. Mostra tudo no painel, com filtros que podem ser salvos.
@@ -114,8 +117,8 @@ e clique em **Importar lista da Caixa** no painel. Também funciona colocar o ar
 
 ## Limitações do protótipo
 
-- **Itaú** ainda não: o site do Itaú bloqueia acesso automatizado. Próximo passo é coletar
-  dos leiloeiros que fazem os leilões do Itaú (Biasi, Zuk, Frazão, Mega Leilões).
+- **Itaú:** só os imóveis na Mega Leilões por enquanto. Os do Itaú na Zuk (~90) e na Frazão (~107)
+  ainda não entram.
 - **Santander** e outros bancos ainda não.
 - A leitura do edital é por palavras-chave na página do imóvel; o PDF do edital ainda não é lido.
 - Não substitui a conferência do edital e da matrícula antes de dar lance.

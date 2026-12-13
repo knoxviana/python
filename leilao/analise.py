@@ -62,8 +62,14 @@ def analisar(texto: str) -> dict:
     # Ação judicial
     if re.search(r"(NAO HA|NAO EXISTE|NAO CONSTA|SEM|INEXISTE)\W+(\w+\W+){0,2}ACAO JUDICIAL", t):
         r["acao_judicial"] = 0
-    elif re.search(r"ACAO JUDICIAL|ACOES JUDICIAIS|DISCUSSAO JUDICIAL|SUB JUDICE|PENHORA|\bACAO (DE|DECLARATORIA|ANULATORIA|REVISIONAL)\b|\b(ACAO|PROCESSOS?) NO? ?\.? ?\d", t):
-        r["acao_judicial"] = 1
+    else:
+        for m in re.finditer(r"ACAO JUDICIAL|ACOES JUDICIAIS|DISCUSSAO JUDICIAL|SUB JUDICE|PENHORA|\bACAO (DE|DECLARATORIA|ANULATORIA|REVISIONAL)\b|\b(ACAO|PROCESSOS?) NO? ?\.? ?\d", t):
+            antes = t[max(0, m.start() - 40):m.start()]
+            # texto padrão de edital ("consulta de eventuais ações judiciais") não é ação de verdade
+            if re.search(r"EVENTUA(L|IS)\W*$|CONSULTA (DE|DAS?)\W*(EVENTUAIS\W*)?$|EXISTENCIA DE\W*$", antes):
+                continue
+            r["acao_judicial"] = 1
+            break
 
     return r
 

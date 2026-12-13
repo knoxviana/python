@@ -244,3 +244,39 @@ class TestesServidor(unittest.TestCase):
         # sair invalida a sessão
         self.pedir("/api/sair", {}, cookie=ck_b)
         self.assertEqual(self.pedir("/api/meta", cookie=ck_b)[0], 401)
+
+
+class TestesItau(unittest.TestCase):
+    CARD = """<div class="summary">Página <b>1</b> de <b>2</b>.</div>
+<div class="col-sm-6 col-md-4 col-lg-3" data-key="132004"> <div class="card open">
+<a class="card-image lazyload" href="https://www.megaleiloes.com.br/imoveis/casas/sc/cacador/casa-162-m2-x132004?utm=1" data-bg="https://cdn/x.jpg"></a>
+<div class="card-bank"><img src="https://cdn1.megaleiloes.com.br/bank_icons/leilao-banco-itau.png"></div>
+<div class="card-price">R$ 258.300,00</div>
+<a class="card-title" href="https://www.megaleiloes.com.br/imoveis/casas/sc/cacador/casa-162-m2-x132004?utm=1">Casa 162 m² - Santa Catarina - Caçador - SC</a>
+<a class="card-locality" href="#">Caçador, SC</a>
+<div class="instance active"><span class="card-first-instance-date"><b>Data:</b> 14/12/2099 às 10:00</span> <span class="card-instance-value">R$ 258.300,00</span></div>
+</div></div>
+<div class="col-sm-6 col-md-4 col-lg-3" data-key="130627"> <div class="card open">
+<a class="card-title" href="https://www.megaleiloes.com.br/imoveis/casas/sp/sao-paulo/x-j130627">Casa - Jardim - São Paulo - SP</a>
+<a class="card-locality" href="#">São Paulo, SP</a></div></div>"""
+
+    def test_cards(self):
+        from leilao import mega
+        itens, total = mega.ler_cards(self.CARD)
+        self.assertEqual(total, 2)
+        self.assertEqual(len(itens), 1)  # o judicial (sem logo do Itaú) fica de fora
+        i = itens[0]
+        self.assertEqual((i["numero"], i["uf"], i["cidade"], i["bairro"], i["tipo"], i["preco"], i["data_leilao"]),
+                         ("mega-132004", "SC", "Caçador", "Santa Catarina", "Casa", 258300.0, "2099-12-14"))
+        self.assertEqual((i["financiamento"], i["fgts"]), ("nao", "nao"))  # regra do edital do Itaú
+        self.assertNotIn("utm", i["link"])
+
+    def test_descricao_so_do_lote(self):
+        from leilao import mega
+        pagina = ('<div id="tab-description" class="tab-pane active"><div class="content"> LOTE 01 – CASA – IMÓVEL OCUPADO '
+                  '<br/> Cabe ao interessado a consulta de eventuais ações judiciais.</div></div>'
+                  '<div id="tab-payment-condition" class="tab-pane">LOTE 02 – APTO – IMÓVEL DESOCUPADO. Consta Ação Anulatória</div>')
+        ana, _, desc = mega.analisar_detalhe(pagina)
+        self.assertEqual(ana["ocupacao"], "ocupado")
+        self.assertIsNone(ana["acao_judicial"])  # texto padrão "eventuais ações judiciais" não conta
+        self.assertNotIn("LOTE 02", desc)
