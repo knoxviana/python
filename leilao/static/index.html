@@ -5,53 +5,67 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scanner de Leilões de Imóveis</title>
 <style>
-  :root { --fundo:#f6f7f9; --card:#fff; --texto:#1c2430; --suave:#667085; --borda:#e4e7ec;
-          --azul:#1d4ed8; --verde:#067647; --vermelho:#b42318; --amarelo:#b54708; }
+  :root { --creme:#faf7f1; --creme2:#f3ede2; --card:#fffdf9; --preto:#111111; --texto:#1a1a1a; --suave:#6b6459;
+          --borda:#e7dfd2; --laranja:#c8632b; --laranja-claro:#f6e3d4; --verde:#3f7d3a; --vermelho:#b42318;
+          --mono:ui-monospace,"SF Mono","JetBrains Mono",Menlo,Consolas,monospace; }
   * { box-sizing:border-box; }
-  body { margin:0; font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--fundo); color:var(--texto); }
-  header { display:flex; align-items:center; gap:16px; padding:12px 20px; background:#0f172a; color:#fff; }
-  header h1 { font-size:17px; margin:0; font-weight:600; }
-  header .info { color:#cbd5e1; font-size:13px; margin-left:auto; }
-  header button { background:#1e293b; color:#fff; border:1px solid #334155; }
-  main { display:grid; grid-template-columns:320px 1fr; min-height:calc(100vh - 52px); }
-  aside { background:var(--card); border-right:1px solid var(--borda); padding:16px; overflow-y:auto; max-height:calc(100vh - 52px); position:sticky; top:0; }
-  h3 { font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--suave); margin:18px 0 8px; }
-  label.ck { display:flex; gap:8px; align-items:flex-start; padding:3px 0; cursor:pointer; }
-  input[type=number], input[type=text], select { width:100%; padding:7px 9px; border:1px solid var(--borda); border-radius:6px; font:inherit; background:#fff; }
-  .linha { display:flex; gap:8px; }
-  button { font:inherit; padding:7px 12px; border-radius:6px; border:1px solid var(--borda); background:#fff; cursor:pointer; }
-  button.prim { background:var(--azul); color:#fff; border-color:var(--azul); }
+  body { margin:0; font:14px/1.45 "Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--texto);
+         background:var(--creme) radial-gradient(#e2d8c8 1px, transparent 1px) 0 0/18px 18px; }
+  header { display:flex; align-items:center; gap:18px; padding:14px 24px; background:var(--preto); color:#fff; }
+  header h1 { font-size:20px; margin:0; font-weight:800; letter-spacing:-.02em; }
+  header h1 span { color:var(--laranja); }
+  header .info { color:#b9b2a6; font:12px var(--mono); letter-spacing:.06em; text-transform:uppercase; margin-left:auto; }
+  header button { background:var(--laranja); color:#fff; border:0; border-radius:999px; font-weight:700; padding:9px 18px; }
+  header button:disabled { opacity:.5; }
+  main { display:grid; grid-template-columns:330px 1fr; min-height:calc(100vh - 60px); }
+  aside { background:var(--card); border-right:1px solid var(--borda); padding:18px; overflow-y:auto; max-height:calc(100vh - 60px); position:sticky; top:0; }
+  h3 { font:600 11.5px var(--mono); text-transform:uppercase; letter-spacing:.14em; color:var(--laranja); margin:22px 0 10px; }
+  h3::before { content:"→ "; }
+  label.ck { display:flex; gap:9px; align-items:flex-start; padding:3px 0; cursor:pointer; }
+  input[type=checkbox] { accent-color:var(--laranja); width:16px; height:16px; margin-top:2px; }
+  input[type=number], input[type=text], select { width:100%; padding:9px 11px; border:1.5px solid var(--borda); border-radius:10px; font:inherit; background:#fff; color:var(--texto); }
+  input:focus, select:focus { outline:none; border-color:var(--preto); }
+  .linha { display:flex; gap:8px; align-items:center; }
+  button { font:inherit; padding:8px 14px; border-radius:999px; border:1.5px solid var(--preto); background:#fff; cursor:pointer; font-weight:600; }
+  button:hover { background:var(--creme2); }
   .salvos { display:flex; gap:6px; }
-  .ufs { display:grid; grid-template-columns:repeat(6,1fr); gap:2px 4px; font-size:12px; }
-  details summary { cursor:pointer; color:var(--azul); margin:6px 0; }
-  section { padding:16px 20px; }
-  .topo { display:flex; align-items:center; gap:12px; margin-bottom:12px; }
-  .topo .cont { font-size:15px; font-weight:600; }
+  .salvos button:first-of-type { background:var(--preto); color:#fff; }
+  .ufs { display:grid; grid-template-columns:repeat(6,1fr); gap:2px 4px; font:12px var(--mono); }
+  details summary { cursor:pointer; color:var(--laranja); margin:6px 0; font-weight:600; }
+  section { padding:22px 28px; }
+  .topo { display:flex; align-items:flex-end; gap:12px; margin-bottom:18px; }
+  .topo .cont { font-size:30px; font-weight:800; letter-spacing:-.03em; line-height:1; }
+  .topo .cont b { color:var(--laranja); }
   .topo select { width:auto; margin-left:auto; }
-  .grade { display:grid; grid-template-columns:repeat(auto-fill,minmax(310px,1fr)); gap:12px; }
-  .card { background:var(--card); border:1px solid var(--borda); border-radius:10px; padding:14px; display:flex; flex-direction:column; gap:6px; }
-  .card .loc { font-weight:600; }
+  .grade { display:grid; grid-template-columns:repeat(auto-fill,minmax(320px,1fr)); gap:16px; }
+  .card { background:var(--card); border:1.5px solid var(--preto); border-radius:16px; padding:16px 18px; display:flex; flex-direction:column; gap:7px;
+          box-shadow:6px 6px 0 var(--laranja-claro); transition:transform .12s, box-shadow .12s; }
+  .card:hover { transform:translate(-2px,-2px); box-shadow:8px 8px 0 #efc7a8; }
+  .card .eyebrow { font:600 11px var(--mono); letter-spacing:.12em; text-transform:uppercase; color:var(--laranja); }
+  .card .loc { font-weight:800; font-size:17px; letter-spacing:-.02em; }
   .card .end { color:var(--suave); font-size:13px; }
-  .precos { display:flex; align-items:baseline; gap:10px; }
-  .preco { font-size:19px; font-weight:700; }
+  .precos { display:flex; align-items:baseline; gap:10px; margin-top:2px; }
+  .preco { font-size:24px; font-weight:800; letter-spacing:-.03em; }
   .aval { color:var(--suave); text-decoration:line-through; font-size:13px; }
-  .desc { margin-left:auto; background:#ecfdf3; color:var(--verde); font-weight:700; border-radius:6px; padding:2px 8px; }
-  .tags { display:flex; flex-wrap:wrap; gap:4px; }
-  .tag { font-size:11.5px; padding:2px 7px; border-radius:999px; border:1px solid var(--borda); background:#f9fafb; }
-  .tag.ok { color:var(--verde); background:#ecfdf3; border-color:#abefc6; }
-  .tag.ruim { color:var(--vermelho); background:#fef3f2; border-color:#fecdca; }
-  .tag.atencao { color:var(--amarelo); background:#fffaeb; border-color:#fedf89; }
-  .tag.novo { color:#fff; background:var(--azul); border-color:var(--azul); }
-  .card a { color:var(--azul); font-weight:600; text-decoration:none; }
-  .vazio { padding:40px; text-align:center; color:var(--suave); background:var(--card); border:1px dashed var(--borda); border-radius:10px; }
-  .mais { margin:16px auto; display:block; }
+  .desc { margin-left:auto; background:var(--laranja); color:#fff; font-weight:800; border-radius:8px; padding:3px 9px; font-size:15px; }
+  .tags { display:flex; flex-wrap:wrap; gap:5px; }
+  .tag { font:500 11px var(--mono); letter-spacing:.03em; padding:3px 8px; border-radius:6px; border:1px solid var(--borda); background:var(--creme); }
+  .tag.ok { color:var(--verde); background:#eef5ea; border-color:#c9dfc1; }
+  .tag.ruim { color:var(--vermelho); background:#fdeeec; border-color:#f3c6c0; }
+  .tag.atencao { color:#9a4a17; background:var(--laranja-claro); border-color:#efc7a8; }
+  .tag.novo { color:#fff; background:var(--preto); border-color:var(--preto); }
+  .card .acoes { display:flex; gap:8px; margin-top:6px; }
+  .card a.btn { background:var(--preto); color:#fff; text-decoration:none; font-weight:700; padding:8px 14px; border-radius:999px; font-size:13px; }
+  .card a.btn2 { color:var(--preto); text-decoration:none; font-weight:700; padding:8px 14px; border-radius:999px; border:1.5px solid var(--preto); font-size:13px; margin-left:auto; }
+  .vazio { padding:48px; text-align:center; color:var(--suave); background:var(--card); border:1.5px dashed var(--suave); border-radius:16px; }
+  .mais { margin:20px auto; display:block; background:var(--preto); color:#fff; }
   .mais[hidden] { display:none; }
-  @media (max-width:800px){ main{grid-template-columns:1fr;} aside{position:static;max-height:none;} }
+  @media (max-width:800px){ main{grid-template-columns:1fr;} aside{position:static;max-height:none;} section{padding:16px;} }
 </style>
 </head>
 <body>
 <header>
-  <h1>Scanner de Leilões de Imóveis</h1>
+  <h1>Scanner de <span>Leilões</span></h1>
   <span class="info" id="info"></span>
   <button id="btnColetar">Atualizar dados</button>
 </header>
@@ -170,21 +184,21 @@ function tags(i) {
 
 function card(i) {
   return `<div class="card">
+    <div class="eyebrow">${{caixa:"Caixa",bradesco:"Bradesco",itau:"Itaú"}[i.fonte] || i.fonte} · ${i.modalidade || ""}</div>
     <div class="loc">${i.cidade} / ${i.uf} — ${i.bairro || ""}</div>
     <div class="end">${i.endereco || ""}</div>
     <div class="precos"><span class="preco">${brl(i.preco)}</span><span class="aval">${brl(i.avaliacao)}</span>
       ${i.desconto ? `<span class="desc">-${Math.round(i.desconto)}%</span>` : ""}</div>
-    <div class="end">${i.modalidade || ""} · ${i.fonte === "caixa" ? "Caixa" : i.fonte}</div>
-    <div class="tags">${tags(i)}</div>
-    <div class="linha">${i.link ? `<a href="${i.link}" target="_blank" rel="noopener">Ver no site do banco →</a>` : ""}
-      ${i.edital ? `<a href="${i.edital}" target="_blank" rel="noopener" style="margin-left:auto">Edital (PDF)</a>` : ""}</div>
+        <div class="tags">${tags(i)}</div>
+    <div class="acoes">${i.link ? `<a class="btn" href="${i.link}" target="_blank" rel="noopener">Ver imóvel →</a>` : ""}
+      ${i.edital ? `<a class="btn2" href="${i.edital}" target="_blank" rel="noopener">Edital</a>` : ""}</div>
   </div>`;
 }
 
 async function buscar(mais) {
   pagina = mais ? pagina + 1 : 0;
   const r = await api("/api/buscar", {filtro: lerFiltro(), limite: 60, deslocamento: pagina*60});
-  $("contagem").textContent = `${r.total.toLocaleString("pt-BR")} oportunidade(s)`;
+  $("contagem").innerHTML = `<b>${r.total.toLocaleString("pt-BR")}</b> oportunidade${r.total === 1 ? "" : "s"}.`;
   const html = r.itens.map(card).join("");
   if (mais) $("grade").insertAdjacentHTML("beforeend", html);
   else $("grade").innerHTML = html || `<div class="vazio">Nenhum imóvel com esses filtros.${meta.total ? "" : "<br><br>Ainda não há dados: clique em <b>Atualizar dados</b>."}</div>`;
