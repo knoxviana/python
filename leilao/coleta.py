@@ -5,7 +5,7 @@ from pathlib import Path
 
 import json
 
-from . import banco, bradesco, caixa, mega, push
+from . import banco, bradesco, caixa, frazao, mega, push, zuk
 from .regioes import UFS
 
 ESTADO = {"rodando": False, "mensagem": "", "erros": []}
@@ -21,8 +21,9 @@ def coletar(c, ufs=None, detalhes="regioes", max_detalhes=300, pausa=1.0):
     with _trava:
         ESTADO.update(rodando=True, erros=[])
         inicio = time.time()
-        # na primeira coleta tudo é "novo": não dispara alerta para não inundar
-        fontes_com_dados = {r[0] for r in c.execute("SELECT DISTINCT fonte FROM imoveis")}
+        # na primeira coleta de cada origem tudo é "novo": não dispara alerta para não inundar
+        origens_com_dados = {o for o, padrao in ORIGENS.items()
+                             if c.execute("SELECT 1 FROM imoveis WHERE id LIKE ? LIMIT 1", (padrao,)).fetchone()}
         try:
             ufs = ufs or UFS
             # 1) Caixa — arquivos baixados à mão (dados/entrada/Lista_imoveis_XX.csv) têm prioridade
@@ -53,24 +54,27 @@ def coletar(c, ufs=None, detalhes="regioes", max_detalhes=300, pausa=1.0):
             except Exception as e:  # noqa: BLE001
                 ESTADO["erros"].append(f"Bradesco: {e}")
                 _log(f"Bradesco: ERRO {e}")
-            # 3) Itaú (Mega Leilões, leiloeira da maior parte dos imóveis do Itaú)
-            try:
-                itens = mega.baixar_lista("itau", log=_log)
-                with banco.TRAVA:
-                    banco.salvar_lista(c, "itau", None, itens)
-                _log(f"Itaú: {len(itens)} imóveis")
-            except Exception as e:  # noqa: BLE001
-                ESTADO["erros"].append(f"Itaú: {e}")
-                _log(f"Itaú: ERRO {e}")
+            # 3) Itaú: cada leiloeira traz uma parte (não se repetem); cada uma só desativa os próprios lotes
+            for nome, modulo, prefixo in ITAU:
+                try:
+                    itens = modulo.baixar_lista("itau", log=_log)
+                    with banco.TRAVA:
+                        banco.salvar_lista(c, "itau", None, itens, prefixo=prefixo)
+                    _log(f"Itaú ({nome}): {len(itens)} imóveis")
+                except Exception as e:  # noqa: BLE001
+                    ESTADO["erros"].append(f"Itaú ({nome}): {e}")
+                    _log(f"Itaú ({nome}): ERRO {e}")
             # 4) detalhes (ocupação, despesas, ação judicial) lidos da página de cada imóvel
             #    das fontes que só trazem isso no detalhe, nas regiões dos alertas de todos os usuários
             if detalhes != "nenhum":
                 analisar_detalhes(c, todos=(detalhes == "todos"), maximo=max_detalhes, pausa=pausa)
             # 5) alertas: imóveis novos que batem com algum filtro com alerta ligado (já com a análise feita)
             with banco.TRAVA:
-                if fontes_com_dados:
-                    c.execute("UPDATE imoveis SET primeiro_visto=? WHERE primeiro_visto>=? AND fonte NOT IN (%s)"
-                              % ",".join("?" * len(fontes_com_dados)), [inicio - 1, inicio, *fontes_com_dados])
+                for o, padrao in ORIGENS.items():
+                    if o not in origens_com_dados:
+                        c.execute("UPDATE imoveis SET primeiro_visto=? WHERE primeiro_visto>=? AND id LIKE ?",
+                                  (inicio - 1, inicio, padrao))
+                if origens_com_dados:
                     novos = banco.gerar_alertas(c, inicio)
                     n = sum(len(v) for v in novos.values())
                     ESTADO["novos_alertas"] = n
@@ -82,9 +86,18 @@ def coletar(c, ufs=None, detalhes="regioes", max_detalhes=300, pausa=1.0):
             _log("Coleta concluída" + (f" com {len(ESTADO['erros'])} erro(s)" if ESTADO["erros"] else ""))
 
 
+ITAU = [("Mega Leilões", mega, "mega-"), ("Portal Zuk", zuk, "zuk-"), ("Frazão Leilões", frazao, "frazao-")]
+ORIGENS = {"caixa": "caixa:%", "bradesco": "bradesco:%", **{f"itau-{p[:-1]}": f"itau:{p}%" for _, _, p in ITAU}}
+
+
+def _detalhe_itau(url):
+    modulo = zuk if "portalzuk" in url else frazao if "frazaoleiloes" in url else mega
+    return modulo.analisar_detalhe(mega.baixar(url))[:2]
+
+
 ANALISADORES = {
     "caixa": lambda url: caixa.analisar_detalhe(caixa.baixar(url, timeout=30)),
-    "itau": lambda url: mega.analisar_detalhe(mega.baixar(url))[:2],
+    "itau": _detalhe_itau,
 }
 
 

@@ -113,8 +113,9 @@ def apagar_filtro(c, usuario_id: int, nome: str):
 CAMPOS_ANALISE = ("detalhe_status", "ocupacao", "condominio", "tributos", "financiamento", "fgts", "acao_judicial")
 
 
-def salvar_lista(c, fonte: str, uf: str | None, itens: list[dict]):
-    """Grava a lista de uma UF (ou da fonte inteira, se uf=None) e marca como inativos os que saíram dela."""
+def salvar_lista(c, fonte: str, uf: str | None, itens: list[dict], prefixo: str | None = None):
+    """Grava a lista de uma UF (ou da fonte inteira, se uf=None) e marca como inativos os que saíram dela.
+    Com prefixo (ex.: "zuk-"), só os imóveis daquela origem da fonte são considerados (o Itaú vem de três leiloeiras)."""
     agora = time.time()
     ids = []
     for it in itens:
@@ -131,6 +132,8 @@ def salvar_lista(c, fonte: str, uf: str | None, itens: list[dict]):
                       f"VALUES ({', '.join('?' * len(cols))}, ?, ?, 1)", [it[k] for k in cols] + [agora, agora])
     if ids:
         filtro_uf, args_uf = ("AND uf=?", [uf]) if uf else ("", [])
+        if prefixo:
+            filtro_uf, args_uf = filtro_uf + " AND id LIKE ?", args_uf + [f"{fonte}:{prefixo}%"]
         c.execute(f"UPDATE imoveis SET ativo=0 WHERE fonte=? {filtro_uf} AND id NOT IN ({','.join('?' * len(ids))})",
                   [fonte, *args_uf, *ids])
     c.execute("INSERT INTO coletas VALUES (?,?,?,?,NULL)", (agora, fonte, uf, len(itens)))

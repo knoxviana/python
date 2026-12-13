@@ -280,3 +280,96 @@ class TestesItau(unittest.TestCase):
         self.assertEqual(ana["ocupacao"], "ocupado")
         self.assertIsNone(ana["acao_judicial"])  # texto padrão "eventuais ações judiciais" não conta
         self.assertNotIn("LOTE 02", desc)
+
+
+class TestesItauOutrasLeiloeiras(unittest.TestCase):
+    ZUK = """<a href='https://www.portalzuk.com.br/leilao-de-imoveis/v/banco-itau/38383'>x</a>
+<div class="card-property card_lotes_div" data-parceiro="0"  >
+ <div class="card-property-image-wrapper">
+  <a   href="https://www.portalzuk.com.br/imovel/sc/palhoca/centro/rua-a-279/38383-241161"      target="_blank"
+       title="Apartamento em leilão - Rua A, 279 - Palhoça/SC - Itaú Unibanco S/A  | Z38237"
+       title.="LOTE011">
+   <img src="https://imagens.portalzuk.com.br/mini/x.jpg" alt="">
+  </a></div>
+ <ul class="card-property-prices"><li class="card-property-price"><span class="card-property-price-lote">Lote 011 | Apartamento</span></li>
+ <li><address class="card-property-address"><i data-feather="home"></i>
+  <span style="font-weight: 600;"><a href='x'>Palhoça / SC</a> - Centro</span>
+  <span style="flex-basis: 100%;">Rua A,  279</span></address></li></ul>
+ <ul class="card-property-infos"><li class="card-property-info"><svg class="card-property-info-icon">
+  <use xlink:href="#icon-area"></use>
+ </svg>
+ <span class="card-property-info-label">67,57m² útil</span></li></ul>
+ <ul class="card-property-prices">
+  <li class="card-property-price" data-pracas="2"><span class="card-property-price-label">1º leilão</span>
+   <span class="card-property-price-value">R$ 934.619,47 </span><span class="card-property-price-data">04/01/2020 às 14:10</span></li>
+  <li class="card-property-price"><span class="card-property-price-label">2º leilão</span>
+   <span class="card-property-price-value">R$ 467.309,75<span class="card-property-price-percent"><i data-feather="arrow-down"></i>50<i data-feather="percent"></i></span></span><span class="card-property-price-data">11/01/2099 às 14:10</li>
+ </ul></div>
+<div class="card-property card_lotes_div"><a href="https://www.portalzuk.com.br/imovel/sp/sp/x/1-2" title="Casa - Rua B - São Paulo/SP - Banco Santander | Z1"></a></div>"""
+
+    FRAZAO = """<div id="leilao-lista-lote" index="0" total="2" limit="100">
+<div class="col-lg-3" id="card-lote">
+ <a href="/lote/44585-casa-em-sao-sebastiao-palhoca-sc" class="item-photo visualizar_lote" data-lote-id="44585"
+    url=""
+    data-tipo="Casa"
+    data-addr="Rua C, 10"><img loading="lazy" src="https://cdn.frazaoleiloes.com.br/images/lot/1.jpg" /></a>
+ <b title="Casa de condom&#237;nio em S&#227;o Sebasti&#227;o, Palho&#231;a SC">x</b>
+ <div class="col-11 pl-0" title="&#193;rea Total: 271,28 m²"><span>271,28 m²</span></div>
+ <div style="text-decoration: line-through;"> 1º Leilão: 07/12/2020 às 16h00<br />
+   <span class="price-line" style="text-decoration:line-through;"> R$ 400.000,00 </span></div>
+ <div class="label-green border-top-praca"> 2º Leilão: 21/12/2099 às 16h00<br />
+   <span class="price-line">R$ 260.320,00</span> <span class="label-green"> <i class="fa fa-arrow-down"></i> <span> <b> -35%</b> </span> </span></div>
+ <span class="label-md status-green">LIBERADO PARA LANCE</span>
+</div>
+<div class="col-lg-3" id="card-lote">
+ <a href="/lote/1-x" class="item-photo" data-lote-id="1" url="" data-tipo="Casa" data-addr="Rua D"></a>
+ <b title="Casa no Centro, Santos SP">x</b>
+ <div> Leilão: 07/12/2099 às 16h00<br /><span class="price-line"> R$ 100,00 </span></div>
+ <span class="label-md status-red">LOTE SUSTADO</span>
+</div></div>"""
+
+    def test_zuk(self):
+        from leilao import zuk
+        itens = zuk.ler_cards(self.ZUK)
+        self.assertEqual(len(itens), 1)  # o lote de outro banco fica de fora
+        i = itens[0]
+        self.assertEqual((i["numero"], i["uf"], i["cidade"], i["bairro"], i["endereco"], i["tipo"]),
+                         ("zuk-241161", "SC", "Palhoça", "Centro", "Rua A, 279", "Apartamento"))
+        self.assertEqual((i["preco"], i["desconto"], i["data_leilao"], i["area_privativa"]),
+                         (467309.75, 50, "2099-01-11", 67.57))
+        self.assertEqual((i["financiamento"], i["fgts"]), ("nao", "nao"))
+        self.assertEqual(zuk.leiloes_da_pagina(self.ZUK), ["https://www.portalzuk.com.br/leilao-de-imoveis/v/banco-itau/38383"])
+        pagina = ('<div class="property-status property-status-occupied"><span class="property-status-title">Imóvel ocupado</span></div>'
+                  '<h3 class="property-info-title">Descrição do imóvel</h3><div><p class="property-hide-show">Apartamento 103. '
+                  'Consulta de eventuais ações judiciais. Ocupado.</p></div>'
+                  '<a href=" https://documentacao.portalzuk.com.br/2026/12/Edital.pdf?Expires=1&amp;Signature=x">Edital</a>')
+        ana, edital, _ = zuk.analisar_detalhe(pagina)
+        self.assertEqual(ana["ocupacao"], "ocupado")
+        self.assertIsNone(ana["acao_judicial"])
+        self.assertEqual(edital, "https://documentacao.portalzuk.com.br/2026/12/Edital.pdf?Expires=1&Signature=x")
+
+    def test_frazao(self):
+        from leilao import frazao
+        itens, total = frazao.ler_cards(self.FRAZAO)
+        self.assertEqual((total, len(itens)), (2, 1))  # o lote sustado fica de fora
+        i = itens[0]
+        self.assertEqual((i["numero"], i["uf"], i["cidade"], i["bairro"], i["tipo"], i["link"]),
+                         ("frazao-44585", "SC", "Palhoça", "São Sebastião", "Casa",
+                          "https://www.frazaoleiloes.com.br/lote/44585-casa-em-sao-sebastiao-palhoca-sc"))
+        self.assertEqual((i["preco"], i["avaliacao"], i["desconto"], i["data_leilao"], i["area_total"]),
+                         (260320.0, 400000.0, 35, "2099-12-21", 271.28))
+        pagina = ('<p class="label-destaque">Informações sobre o Lote</p><div class="row"><div class="col-lg-8">'
+                  '<div class="card p-3"><p>PALHOÇA/SC - CASA - IMÓVEL DESOCUPADO</p><p>Condição de pagamento - somente à vista.</p>'
+                  '</div>\n</div>\n<div class="col-lg-4"><p>Outro lote: imóvel ocupado</p></div></div>')
+        ana, _, desc = frazao.analisar_detalhe(pagina)
+        self.assertEqual(ana["ocupacao"], "desocupado")
+        self.assertNotIn("Outro lote", desc)
+
+    def test_cada_leiloeira_so_desativa_os_seus(self):
+        c = banco.conectar(Path(tempfile.mkdtemp()) / "t.db")
+        base = {"uf": "SC", "cidade": "Palhoça", "preco": 1.0}
+        banco.salvar_lista(c, "itau", None, [dict(base, numero="mega-1")], prefixo="mega-")
+        banco.salvar_lista(c, "itau", None, [dict(base, numero="zuk-1")], prefixo="zuk-")
+        banco.salvar_lista(c, "itau", None, [dict(base, numero="zuk-2")], prefixo="zuk-")
+        ativos = {r[0] for r in c.execute("SELECT id FROM imoveis WHERE ativo=1")}
+        self.assertEqual(ativos, {"itau:mega-1", "itau:zuk-2"})
