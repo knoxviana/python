@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scanner de Leilões de Imóveis</title>
+<style>
+  :root { --fundo:#f6f7f9; --card:#fff; --texto:#1c2430; --suave:#667085; --borda:#e4e7ec;
+          --azul:#1d4ed8; --verde:#067647; --vermelho:#b42318; --amarelo:#b54708; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--fundo); color:var(--texto); }
+  header { display:flex; align-items:center; gap:16px; padding:12px 20px; background:#0f172a; color:#fff; }
+  header h1 { font-size:17px; margin:0; font-weight:600; }
+  header .info { color:#cbd5e1; font-size:13px; margin-left:auto; }
+  header button { background:#1e293b; color:#fff; border:1px solid #334155; }
+  main { display:grid; grid-template-columns:320px 1fr; min-height:calc(100vh - 52px); }
+  aside { background:var(--card); border-right:1px solid var(--borda); padding:16px; overflow-y:auto; max-height:calc(100vh - 52px); position:sticky; top:0; }
+  h3 { font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--suave); margin:18px 0 8px; }
+  label.ck { display:flex; gap:8px; align-items:flex-start; padding:3px 0; cursor:pointer; }
+  input[type=number], input[type=text], select { width:100%; padding:7px 9px; border:1px solid var(--borda); border-radius:6px; font:inherit; background:#fff; }
+  .linha { display:flex; gap:8px; }
+  button { font:inherit; padding:7px 12px; border-radius:6px; border:1px solid var(--borda); background:#fff; cursor:pointer; }
+  button.prim { background:var(--azul); color:#fff; border-color:var(--azul); }
+  .salvos { display:flex; gap:6px; }
+  .ufs { display:grid; grid-template-columns:repeat(6,1fr); gap:2px 4px; font-size:12px; }
+  details summary { cursor:pointer; color:var(--azul); margin:6px 0; }
+  section { padding:16px 20px; }
+  .topo { display:flex; align-items:center; gap:12px; margin-bottom:12px; }
+  .topo .cont { font-size:15px; font-weight:600; }
+  .topo select { width:auto; margin-left:auto; }
+  .grade { display:grid; grid-template-columns:repeat(auto-fill,minmax(310px,1fr)); gap:12px; }
+  .card { background:var(--card); border:1px solid var(--borda); border-radius:10px; padding:14px; display:flex; flex-direction:column; gap:6px; }
+  .card .loc { font-weight:600; }
+  .card .end { color:var(--suave); font-size:13px; }
+  .precos { display:flex; align-items:baseline; gap:10px; }
+  .preco { font-size:19px; font-weight:700; }
+  .aval { color:var(--suave); text-decoration:line-through; font-size:13px; }
+  .desc { margin-left:auto; background:#ecfdf3; color:var(--verde); font-weight:700; border-radius:6px; padding:2px 8px; }
+  .tags { display:flex; flex-wrap:wrap; gap:4px; }
+  .tag { font-size:11.5px; padding:2px 7px; border-radius:999px; border:1px solid var(--borda); background:#f9fafb; }
+  .tag.ok { color:var(--verde); background:#ecfdf3; border-color:#abefc6; }
+  .tag.ruim { color:var(--vermelho); background:#fef3f2; border-color:#fecdca; }
+  .tag.atencao { color:var(--amarelo); background:#fffaeb; border-color:#fedf89; }
+  .tag.novo { color:#fff; background:var(--azul); border-color:var(--azul); }
+  .card a { color:var(--azul); font-weight:600; text-decoration:none; }
+  .vazio { padding:40px; text-align:center; color:var(--suave); background:var(--card); border:1px dashed var(--borda); border-radius:10px; }
+  .mais { margin:16px auto; display:block; }
+  .mais[hidden] { display:none; }
+  @media (max-width:800px){ main{grid-template-columns:1fr;} aside{position:static;max-height:none;} }
+</style>
+</head>
+<body>
+<header>
+  <h1>Scanner de Leilões de Imóveis</h1>
+  <span class="info" id="info"></span>
+  <button id="btnColetar">Atualizar dados</button>
+</header>
+<main>
+<aside>
+  <h3>Filtros salvos</h3>
+  <div class="salvos">
+    <select id="salvos"></select>
+    <button id="btnSalvar" title="Salvar filtro atual">Salvar</button>
+    <button id="btnApagar" title="Apagar filtro selecionado">✕</button>
+  </div>
+
+  <h3>Regiões</h3>
+  <label class="ck"><input type="checkbox" id="todo_brasil"> <b>Ver todo o Brasil</b></label>
+  <div id="regioes"></div>
+  <details><summary>Outros estados</summary><div class="ufs" id="ufs"></div></details>
+  <input type="text" id="cidade" placeholder="Cidade ou bairro (ex.: Palhoça)">
+
+  <h3>Imóvel</h3>
+  <div id="tipos"></div>
+  <div class="linha" style="margin-top:8px">
+    <input type="number" id="preco_min" placeholder="Preço mín. R$">
+    <input type="number" id="preco_max" placeholder="Preço máx. R$">
+  </div>
+  <div style="margin-top:8px"><input type="number" id="desconto_min" placeholder="Desconto mínimo (%)"></div>
+  <div style="margin-top:8px"><input type="text" id="texto" placeholder="Palavra no endereço/descrição"></div>
+
+  <h3>Edital — evitar problemas</h3>
+  <label class="ck"><input type="checkbox" id="excluir_ocupado"> Esconder imóveis ocupados</label>
+  <label class="ck"><input type="checkbox" id="excluir_condominio_ilimitado"> Esconder se a dívida de condomínio for toda do comprador</label>
+  <label class="ck"><input type="checkbox" id="excluir_tributos_comprador"> Esconder se o IPTU atrasado for do comprador</label>
+  <label class="ck"><input type="checkbox" id="excluir_acao_judicial"> Esconder imóveis com ação judicial</label>
+  <label class="ck"><input type="checkbox" id="exigir_financiamento"> Só os que aceitam financiamento</label>
+  <label class="ck"><input type="checkbox" id="exigir_fgts"> Só os que aceitam FGTS</label>
+  <label class="ck"><input type="checkbox" id="somente_analisados"> Só os já analisados (esconder "verificar")</label>
+
+  <h3>Novidades</h3>
+  <select id="novos_dias">
+    <option value="">Todos</option><option value="1">Novos nas últimas 24h</option>
+    <option value="7">Novos nos últimos 7 dias</option><option value="30">Novos nos últimos 30 dias</option>
+  </select>
+</aside>
+
+<section>
+  <div class="topo">
+    <span class="cont" id="contagem">—</span>
+    <select id="ordem">
+      <option value="desconto">Maior desconto</option><option value="preco">Menor preço</option>
+      <option value="preco_desc">Maior preço</option><option value="novos">Mais recentes</option>
+    </select>
+  </div>
+  <div class="grade" id="grade"></div>
+  <button class="mais" id="btnMais" hidden>Carregar mais</button>
+</section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const brl = v => v == null ? "—" : v.toLocaleString("pt-BR", {style:"currency", currency:"BRL", maximumFractionDigits:0});
+const CHECKS = ["todo_brasil","excluir_ocupado","excluir_condominio_ilimitado","excluir_tributos_comprador",
+                "excluir_acao_judicial","exigir_financiamento","exigir_fgts","somente_analisados"];
+const CAMPOS = ["cidade","texto","preco_min","preco_max","desconto_min","novos_dias","ordem"];
+let meta, filtros = [], pagina = 0, agora = Date.now()/1000;
+
+async function api(url, corpo, metodo) {
+  const r = await fetch(url, corpo !== undefined ? {method: metodo || "POST", headers:{"Content-Type":"application/json"},
+                                         body: JSON.stringify(corpo)} : {method: metodo || "GET"});
+  return r.json();
+}
+
+function lerFiltro() {
+  const f = {};
+  CHECKS.forEach(k => f[k] = $(k).checked);
+  CAMPOS.forEach(k => { const v = $(k).value.trim(); f[k] = v === "" ? null : (["preco_min","preco_max","desconto_min","novos_dias"].includes(k) ? Number(v) : v); });
+  f.regioes = [...document.querySelectorAll("#regioes input:checked")].map(e => e.value);
+  f.ufs = [...document.querySelectorAll("#ufs input:checked")].map(e => e.value);
+  f.tipos = [...document.querySelectorAll("#tipos input:checked")].map(e => e.value);
+  if (f.tipos.length === meta.tipos.length) f.tipos = [];
+  return f;
+}
+
+function aplicarFiltro(f) {
+  CHECKS.forEach(k => $(k).checked = !!f[k]);
+  CAMPOS.forEach(k => $(k).value = f[k] ?? (k === "ordem" ? "desconto" : ""));
+  document.querySelectorAll("#regioes input").forEach(e => e.checked = (f.regioes||[]).includes(e.value));
+  document.querySelectorAll("#ufs input").forEach(e => e.checked = (f.ufs||[]).includes(e.value));
+  document.querySelectorAll("#tipos input").forEach(e => e.checked = !f.tipos?.length || f.tipos.includes(e.value));
+  atualizarRegioes();
+}
+
+function atualizarRegioes() {
+  const tudo = $("todo_brasil").checked;
+  document.querySelectorAll("#regioes input, #ufs input").forEach(e => e.disabled = tudo);
+}
+
+function tags(i) {
+  const t = [];
+  const add = (txt, cls) => t.push(`<span class="tag ${cls||""}">${txt}</span>`);
+  if (i.primeiro_visto && agora - i.primeiro_visto < 2*86400) add("NOVO", "novo");
+  add(i.tipo || "?");
+  if (i.quartos) add(`${i.quartos} quarto(s)`);
+  if (i.area_privativa || i.area_total) add(`${Math.round(i.area_privativa || i.area_total)} m²`);
+  if (i.ocupacao === "desocupado") add("Desocupado", "ok");
+  else if (i.ocupacao === "ocupado") add("Ocupado", "ruim");
+  else add("Ocupação: verificar", "atencao");
+  const desp = {banco:["pago pelo banco","ok"], comprador_limitado:["comprador até limite","atencao"], comprador:["comprador","ruim"]};
+  if (i.condominio) add("Condomínio: " + desp[i.condominio][0], desp[i.condominio][1]);
+  if (i.tributos) add("IPTU: " + desp[i.tributos][0], desp[i.tributos][1]);
+  if (i.financiamento === "sim") add("Aceita financiamento", "ok");
+  else if (i.financiamento === "nao") add("Sem financiamento", "atencao");
+  if (i.fgts === "sim") add("Aceita FGTS", "ok");
+  if (i.acao_judicial === 1) add("Ação judicial", "ruim");
+  if (!i.detalhe_status) add("Edital: ainda não analisado", "atencao");
+  return t.join("");
+}
+
+function card(i) {
+  return `<div class="card">
+    <div class="loc">${i.cidade} / ${i.uf} — ${i.bairro || ""}</div>
+    <div class="end">${i.endereco || ""}</div>
+    <div class="precos"><span class="preco">${brl(i.preco)}</span><span class="aval">${brl(i.avaliacao)}</span>
+      ${i.desconto ? `<span class="desc">-${Math.round(i.desconto)}%</span>` : ""}</div>
+    <div class="end">${i.modalidade || ""} · ${i.fonte === "caixa" ? "Caixa" : i.fonte}</div>
+    <div class="tags">${tags(i)}</div>
+    <div class="linha">${i.link ? `<a href="${i.link}" target="_blank" rel="noopener">Ver no site do banco →</a>` : ""}
+      ${i.edital ? `<a href="${i.edital}" target="_blank" rel="noopener" style="margin-left:auto">Edital (PDF)</a>` : ""}</div>
+  </div>`;
+}
+
+async function buscar(mais) {
+  pagina = mais ? pagina + 1 : 0;
+  const r = await api("/api/buscar", {filtro: lerFiltro(), limite: 60, deslocamento: pagina*60});
+  $("contagem").textContent = `${r.total.toLocaleString("pt-BR")} oportunidade(s)`;
+  const html = r.itens.map(card).join("");
+  if (mais) $("grade").insertAdjacentHTML("beforeend", html);
+  else $("grade").innerHTML = html || `<div class="vazio">Nenhum imóvel com esses filtros.${meta.total ? "" : "<br><br>Ainda não há dados: clique em <b>Atualizar dados</b>."}</div>`;
+  $("btnMais").hidden = (pagina+1)*60 >= r.total;
+}
+
+async function carregarSalvos(selecionar) {
+  filtros = await api("/api/filtros");
+  $("salvos").innerHTML = filtros.map(f => `<option>${f.nome}</option>`).join("");
+  const alvo = filtros.find(f => f.nome === selecionar) || filtros.find(f => f.padrao) || filtros[0];
+  if (alvo) { $("salvos").value = alvo.nome; aplicarFiltro(alvo.filtro); }
+}
+
+async function atualizarInfo() {
+  meta = await api("/api/meta");
+  agora = meta.agora;
+  const st = await api("/api/status");
+  const quando = meta.ultima_coleta ? new Date(meta.ultima_coleta*1000).toLocaleString("pt-BR") : "nunca";
+  $("info").textContent = st.rodando ? st.mensagem : `${meta.total.toLocaleString("pt-BR")} imóveis na base · atualizado: ${quando}`;
+  $("btnColetar").disabled = st.rodando;
+  return st.rodando;
+}
+
+async function iniciar() {
+  await atualizarInfo();
+  $("regioes").innerHTML = Object.entries(meta.regioes).map(([k,n]) => `<label class="ck"><input type="checkbox" value="${k}"> ${n}</label>`).join("");
+  $("ufs").innerHTML = meta.ufs.map(u => `<label class="ck"><input type="checkbox" value="${u}">${u}</label>`).join("");
+  $("tipos").innerHTML = meta.tipos.map(t => `<label class="ck"><input type="checkbox" value="${t}" checked> ${t}</label>`).join("");
+  await carregarSalvos();
+  document.querySelector("aside").addEventListener("change", e => { if (e.target.id !== "salvos") { atualizarRegioes(); buscar(); } });
+  let tempo; document.querySelector("aside").addEventListener("input", e => { if (e.target.type !== "checkbox") { clearTimeout(tempo); tempo = setTimeout(buscar, 400); } });
+  $("ordem").onchange = () => buscar();
+  $("salvos").onchange = () => { aplicarFiltro(filtros.find(f => f.nome === $("salvos").value).filtro); buscar(); };
+  $("btnSalvar").onclick = async () => {
+    const nome = prompt("Nome do filtro:", $("salvos").value);
+    if (!nome) return;
+    const padrao = confirm("Abrir o painel com este filtro por padrão?");
+    await api("/api/filtros", {nome, filtro: lerFiltro(), padrao});
+    carregarSalvos(nome);
+  };
+  $("btnApagar").onclick = async () => {
+    if (!confirm(`Apagar o filtro "${$("salvos").value}"?`)) return;
+    await api("/api/filtros/" + encodeURIComponent($("salvos").value), undefined, "DELETE");
+    await carregarSalvos(); buscar();
+  };
+  $("btnMais").onclick = () => buscar(true);
+  $("btnColetar").onclick = async () => {
+    await api("/api/coletar", {});
+    const t = setInterval(async () => { if (!(await atualizarInfo())) { clearInterval(t); buscar(); } }, 2000);
+    atualizarInfo();
+  };
+  buscar();
+}
+iniciar();
+</script>
+</body>
+</html>
