@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote
 
-from . import banco, coleta
+from . import banco, caixa, coleta
 from .regioes import REGIOES, TIPOS, UFS
 
 ESTATICO = Path(__file__).parent / "static"
@@ -65,6 +65,16 @@ def criar(c):
                           (d["nome"], json.dumps(d["filtro"]), int(bool(d.get("padrao")))))
                 c.commit()
                 return self._json({"ok": True})
+            if p == "/api/importar":
+                n = int(self.headers.get("Content-Length") or 0)
+                try:
+                    itens = caixa.ler_lista(self.rfile.read(n))
+                except ValueError as e:
+                    return self._json({"erro": str(e)}, 400)
+                ufs = sorted({i["uf"] for i in itens})
+                for uf in ufs:
+                    banco.salvar_lista(c, "caixa", uf, [i for i in itens if i["uf"] == uf])
+                return self._json({"importados": len(itens), "ufs": ufs})
             if p == "/api/coletar":
                 d = self._corpo()
                 return self._json({"iniciou": coleta.em_segundo_plano(c, ufs=d.get("ufs"))})

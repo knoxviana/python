@@ -10,7 +10,7 @@ from .texto import normalizar
 CAMINHO = Path(__file__).parent / "dados" / "leilao.db"
 
 FILTRO_PADRAO = {
-    "regioes": REGIOES_PADRAO, "todo_brasil": False, "ufs": [], "cidade": "", "texto": "",
+    "regioes": REGIOES_PADRAO, "todo_brasil": False, "fontes": [], "ufs": [], "cidade": "", "texto": "",
     "tipos": [], "preco_min": None, "preco_max": None, "desconto_min": None,
     "excluir_ocupado": True, "excluir_condominio_ilimitado": True, "excluir_tributos_comprador": False,
     "excluir_acao_judicial": True, "exigir_financiamento": False, "exigir_fgts": False,
@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS imoveis (
   tipo TEXT, descricao TEXT, modalidade TEXT, link TEXT, area_total REAL, area_privativa REAL,
   area_terreno REAL, quartos INTEGER, vagas INTEGER,
   ocupacao TEXT, condominio TEXT, tributos TEXT, financiamento TEXT, fgts TEXT, acao_judicial INTEGER,
-  detalhe_status TEXT, detalhe_em REAL, edital TEXT,
+  detalhe_status TEXT, detalhe_em REAL, edital TEXT, data_leilao TEXT, imagem TEXT,
   primeiro_visto REAL, ultimo_visto REAL, ativo INTEGER DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_loc ON imoveis(uf, cidade_norm);
@@ -39,6 +39,10 @@ def conectar(caminho=None) -> sqlite3.Connection:
     c = sqlite3.connect(p, check_same_thread=False)
     c.row_factory = sqlite3.Row
     c.executescript(ESQUEMA)
+    colunas = {r[1] for r in c.execute("PRAGMA table_info(imoveis)")}
+    for col in ("data_leilao", "imagem"):
+        if col not in colunas:
+            c.execute(f"ALTER TABLE imoveis ADD COLUMN {col} TEXT")
     if not c.execute("SELECT 1 FROM filtros").fetchone():
         c.execute("INSERT INTO filtros VALUES (?,?,1)",
                   ("Minhas regiões — sem problemas", json.dumps(FILTRO_PADRAO)))
@@ -46,11 +50,11 @@ def conectar(caminho=None) -> sqlite3.Connection:
     return c
 
 
-CAMPOS_ANALISE = ("ocupacao", "condominio", "tributos", "financiamento", "fgts", "acao_judicial")
+CAMPOS_ANALISE = ("detalhe_status", "ocupacao", "condominio", "tributos", "financiamento", "fgts", "acao_judicial")
 
 
-def salvar_lista(c, fonte: str, uf: str, itens: list[dict]):
-    """Grava a lista de uma UF e marca como inativos os que saíram dela."""
+def salvar_lista(c, fonte: str, uf: str | None, itens: list[dict]):
+    """Grava a lista de uma UF (ou da fonte inteira, se uf=None) e marca como inativos os que saíram dela."""
     agora = time.time()
     ids = []
     for it in itens:
@@ -66,8 +70,9 @@ def salvar_lista(c, fonte: str, uf: str, itens: list[dict]):
             c.execute(f"INSERT INTO imoveis ({', '.join(cols)}, primeiro_visto, ultimo_visto, ativo) "
                       f"VALUES ({', '.join('?' * len(cols))}, ?, ?, 1)", [it[k] for k in cols] + [agora, agora])
     if ids:
-        c.execute(f"UPDATE imoveis SET ativo=0 WHERE fonte=? AND uf=? AND id NOT IN ({','.join('?' * len(ids))})",
-                  [fonte, uf, *ids])
+        filtro_uf, args_uf = ("AND uf=?", [uf]) if uf else ("", [])
+        c.execute(f"UPDATE imoveis SET ativo=0 WHERE fonte=? {filtro_uf} AND id NOT IN ({','.join('?' * len(ids))})",
+                  [fonte, *args_uf, *ids])
     c.execute("INSERT INTO coletas VALUES (?,?,?,?,NULL)", (agora, fonte, uf, len(itens)))
     c.commit()
 
@@ -114,6 +119,9 @@ def buscar(c, f: dict, limite=60, deslocamento=0) -> dict:
     if f.get("texto"):
         w.append("(endereco LIKE ? OR descricao LIKE ?)")
         args += [f"%{f['texto']}%"] * 2
+    if f.get("fontes"):
+        w.append(f"fonte IN ({','.join('?' * len(f['fontes']))})")
+        args += f["fontes"]
     if f.get("tipos"):
         w.append(f"tipo IN ({','.join('?' * len(f['tipos']))})")
         args += f["tipos"]
@@ -138,8 +146,8 @@ def buscar(c, f: dict, limite=60, deslocamento=0) -> dict:
     if f.get("novos_dias"):
         w.append("primeiro_visto>=?")
         args.append(time.time() - float(f["novos_dias"]) * 86400)
-    ordem = {"desconto": "desconto DESC", "preco": "preco ASC", "preco_desc": "preco DESC",
-             "novos": "primeiro_visto DESC"}.get(f.get("ordem"), "desconto DESC")
+    ordem = {"desconto": "desconto IS NULL, desconto DESC", "preco": "preco ASC", "preco_desc": "preco DESC",
+             "novos": "primeiro_visto DESC", "data": "COALESCE(data_leilao,'9999') ASC"}.get(f.get("ordem"), "desconto IS NULL, desconto DESC")
     where = " AND ".join(w)
     total = c.execute(f"SELECT COUNT(*) FROM imoveis WHERE {where}", args).fetchone()[0]
     linhas = c.execute(f"SELECT * FROM imoveis WHERE {where} ORDER BY {ordem} LIMIT ? OFFSET ?",

@@ -61,3 +61,23 @@ class Testes(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestesBradesco(unittest.TestCase):
+    def test_textos_reais(self):
+        a = analisar("regularização de eventual desocupação do terreno; (ii) Débitos de IPTU de aprox. R$ 1.000,00, "
+                     "deverão ser apurados e pagos pelo arrematante, sem direito a reembolso; (iii) Desocupado (AF).")
+        self.assertEqual((a["ocupacao"], a["tributos"]), ("desocupado", "comprador"))
+        a = analisar("Consta ação nº 1001518-14.2022, o Vendedor responde pelo resultado da ação. Ocupada.")
+        self.assertEqual((a["ocupacao"], a["acao_judicial"]), ("ocupado", 1))
+        self.assertEqual(analisar("POSSÍVEIS DÉBITOS DE IPTU POR CONTA DO ARREMATANTE.")["tributos"], "comprador")
+
+    def test_conversao(self):
+        from leilao import bradesco
+        it = bradesco.converter({"guid": "g1", "slug": "casa-x", "state": "sc", "city": "Palhoça",
+                                 "neighborhood": "Centro", "price": 100000, "category": "Casa",
+                                 "description": "<span>Casa.</span> Desocupado.", "auction_date": "2026-12-20T10:00:00Z",
+                                 "auctioneer": {"name": "Zuk"}})
+        self.assertEqual((it["uf"], it["tipo"], it["ocupacao"], it["data_leilao"]), ("SC", "Casa", "desocupado", "2026-12-20"))
+        self.assertEqual(it["descricao"], "Casa. Desocupado.")
+        self.assertIn("vitrinebradesco.com.br/auctions/casa-x", it["link"])

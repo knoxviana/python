@@ -16,7 +16,7 @@ def _trecho(t: str, rotulo: str, tamanho: int = 260) -> str:
 def _responsavel(seg: str) -> str | None:
     if not seg:
         return None
-    if re.search(r"RESPONSABILIDADE D[OA] (COMPRADOR|ARREMATANTE|ADQUIRENTE|PROPONENTE)", seg):
+    if re.search(r"(RESPONSABILIDADE|POR CONTA|PAGOS?|ARCADOS?|SUPORTADOS?) (D[OA]|PEL[OA]) (COMPRADOR|ARREMATANTE|ADQUIRENTE|PROPONENTE)", seg):
         if re.search(r"LIMITE|ATE \d+ ?%|ATE O VALOR", seg):
             return "comprador_limitado"
         return "comprador"
@@ -36,15 +36,14 @@ def analisar(texto: str) -> dict:
         "acao_judicial": None,     # 1 | 0 | None
     }
 
-    # Ocupação
-    if re.search(r"(IMOVEL|SITUACAO)\W+(SE ENCONTRA |ESTA |DO IMOVEL\W+)?DESOCUPADO", t):
-        r["ocupacao"] = "desocupado"
-    elif re.search(r"(IMOVEL|SITUACAO)\W+(SE ENCONTRA |ESTA |DO IMOVEL\W+)?OCUPADO", t):
-        r["ocupacao"] = "ocupado"
-    elif re.search(r"\bDESOCUPADO\b", t) and not re.search(r"(?<!DES)OCUPADO\b", t.replace("DESOCUPADO", "")):
-        r["ocupacao"] = "desocupado"
-    elif re.search(r"\bOCUPADO\b", t) and not re.search(r"(CASO|SE|QUANDO|ESTIVER)\W+(O IMOVEL\W+)?(ESTEJA |ESTIVER )?OCUPADO", t):
-        r["ocupacao"] = "ocupado"
+    # Ocupação: vale a última menção (os anúncios trazem a situação no fim do texto)
+    ocup = None
+    for m in re.finditer(r"\b(DES)?OCUPAD[OA]\b", t):
+        antes = t[max(0, m.start() - 30):m.start()]
+        if re.search(r"(CASO|SE|QUANDO|ESTIVER|ESTEJA|EVENTUALMENTE)\W+(\w+\W+){0,3}$", antes):
+            continue
+        ocup = "desocupado" if m.group(1) else "ocupado"
+    r["ocupacao"] = ocup
 
     # Despesas
     r["condominio"] = _responsavel(_trecho(t, "CONDOMINIO:")) or _responsavel(_trecho(t, "CONDOMINIO"))
@@ -63,7 +62,7 @@ def analisar(texto: str) -> dict:
     # Ação judicial
     if re.search(r"(NAO HA|NAO EXISTE|NAO CONSTA|SEM|INEXISTE)\W+(\w+\W+){0,2}ACAO JUDICIAL", t):
         r["acao_judicial"] = 0
-    elif re.search(r"ACAO JUDICIAL|DISCUSSAO JUDICIAL|SUB JUDICE|PENHORA", t):
+    elif re.search(r"ACAO JUDICIAL|ACOES JUDICIAIS|DISCUSSAO JUDICIAL|SUB JUDICE|PENHORA|\bACAO (DE|DECLARATORIA|ANULATORIA|REVISIONAL)\b|\b(ACAO|PROCESSOS?) NO? ?\.? ?\d", t):
         r["acao_judicial"] = 1
 
     return r

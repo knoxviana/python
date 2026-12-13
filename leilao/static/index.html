@@ -17,6 +17,8 @@
   header .info { color:#b9b2a6; font:12px var(--mono); letter-spacing:.06em; text-transform:uppercase; margin-left:auto; }
   header button { background:var(--laranja); color:#fff; border:0; border-radius:999px; font-weight:700; padding:9px 18px; }
   header button:disabled { opacity:.5; }
+  header button.sec { background:transparent; border:1.5px solid #4a4a4a; }
+  .card .foto { margin:-16px -18px 4px; height:150px; border-radius:14px 14px 0 0; background:#eee center/cover; border-bottom:1.5px solid var(--preto); }
   main { display:grid; grid-template-columns:330px 1fr; min-height:calc(100vh - 60px); }
   aside { background:var(--card); border-right:1px solid var(--borda); padding:18px; overflow-y:auto; max-height:calc(100vh - 60px); position:sticky; top:0; }
   h3 { font:600 11.5px var(--mono); text-transform:uppercase; letter-spacing:.14em; color:var(--laranja); margin:22px 0 10px; }
@@ -67,6 +69,8 @@
 <header>
   <h1>Scanner de <span>Leilões</span></h1>
   <span class="info" id="info"></span>
+  <input type="file" id="arqCaixa" accept=".csv" hidden>
+  <button id="btnImportar" class="sec" title="Planilha baixada do site da Caixa">Importar lista da Caixa</button>
   <button id="btnColetar">Atualizar dados</button>
 </header>
 <main>
@@ -77,6 +81,9 @@
     <button id="btnSalvar" title="Salvar filtro atual">Salvar</button>
     <button id="btnApagar" title="Apagar filtro selecionado">✕</button>
   </div>
+
+  <h3>Bancos</h3>
+  <div id="fontes"></div>
 
   <h3>Regiões</h3>
   <label class="ck"><input type="checkbox" id="todo_brasil"> <b>Ver todo o Brasil</b></label>
@@ -114,7 +121,7 @@
     <span class="cont" id="contagem">—</span>
     <select id="ordem">
       <option value="desconto">Maior desconto</option><option value="preco">Menor preço</option>
-      <option value="preco_desc">Maior preço</option><option value="novos">Mais recentes</option>
+      <option value="preco_desc">Maior preço</option><option value="data">Leilão mais próximo</option><option value="novos">Mais recentes</option>
     </select>
   </div>
   <div class="grade" id="grade"></div>
@@ -124,11 +131,15 @@
 
 <script>
 const $ = id => document.getElementById(id);
-const brl = v => v == null ? "—" : v.toLocaleString("pt-BR", {style:"currency", currency:"BRL", maximumFractionDigits:0});
+const brl = v => !v ? "Consultar" : v.toLocaleString("pt-BR", {style:"currency", currency:"BRL", maximumFractionDigits:0});
 const CHECKS = ["todo_brasil","excluir_ocupado","excluir_condominio_ilimitado","excluir_tributos_comprador",
                 "excluir_acao_judicial","exigir_financiamento","exigir_fgts","somente_analisados"];
 const CAMPOS = ["cidade","texto","preco_min","preco_max","desconto_min","novos_dias","ordem"];
+let ultimoStatus = {erros: []};
 let meta, filtros = [], pagina = 0, agora = Date.now()/1000;
+const FONTES = [["caixa","Caixa"],["bradesco","Bradesco"]];
+const NOME_FONTE = Object.fromEntries(FONTES);
+const dataBR = d => d ? d.split("-").reverse().join("/") : "";
 
 async function api(url, corpo, metodo) {
   const r = await fetch(url, corpo !== undefined ? {method: metodo || "POST", headers:{"Content-Type":"application/json"},
@@ -143,6 +154,8 @@ function lerFiltro() {
   f.regioes = [...document.querySelectorAll("#regioes input:checked")].map(e => e.value);
   f.ufs = [...document.querySelectorAll("#ufs input:checked")].map(e => e.value);
   f.tipos = [...document.querySelectorAll("#tipos input:checked")].map(e => e.value);
+  f.fontes = [...document.querySelectorAll("#fontes input:checked")].map(e => e.value);
+  if (f.fontes.length === FONTES.length) f.fontes = [];
   if (f.tipos.length === meta.tipos.length) f.tipos = [];
   return f;
 }
@@ -153,6 +166,7 @@ function aplicarFiltro(f) {
   document.querySelectorAll("#regioes input").forEach(e => e.checked = (f.regioes||[]).includes(e.value));
   document.querySelectorAll("#ufs input").forEach(e => e.checked = (f.ufs||[]).includes(e.value));
   document.querySelectorAll("#tipos input").forEach(e => e.checked = !f.tipos?.length || f.tipos.includes(e.value));
+  document.querySelectorAll("#fontes input").forEach(e => e.checked = !f.fontes?.length || f.fontes.includes(e.value));
   atualizarRegioes();
 }
 
@@ -184,10 +198,11 @@ function tags(i) {
 
 function card(i) {
   return `<div class="card">
-    <div class="eyebrow">${{caixa:"Caixa",bradesco:"Bradesco",itau:"Itaú"}[i.fonte] || i.fonte} · ${i.modalidade || ""}</div>
+    ${i.imagem ? `<div class="foto" style="background-image:url('${i.imagem}')"></div>` : ""}
+    <div class="eyebrow">${NOME_FONTE[i.fonte] || i.fonte} · ${i.modalidade || ""}${i.data_leilao ? ` · leilão ${dataBR(i.data_leilao)}` : ""}</div>
     <div class="loc">${i.cidade} / ${i.uf} — ${i.bairro || ""}</div>
     <div class="end">${i.endereco || ""}</div>
-    <div class="precos"><span class="preco">${brl(i.preco)}</span><span class="aval">${brl(i.avaliacao)}</span>
+    <div class="precos"><span class="preco">${brl(i.preco)}</span>${i.avaliacao ? `<span class="aval">${brl(i.avaliacao)}</span>` : ""}
       ${i.desconto ? `<span class="desc">-${Math.round(i.desconto)}%</span>` : ""}</div>
         <div class="tags">${tags(i)}</div>
     <div class="acoes">${i.link ? `<a class="btn" href="${i.link}" target="_blank" rel="noopener">Ver imóvel →</a>` : ""}
@@ -219,6 +234,7 @@ async function atualizarInfo() {
   const quando = meta.ultima_coleta ? new Date(meta.ultima_coleta*1000).toLocaleString("pt-BR") : "nunca";
   $("info").textContent = st.rodando ? st.mensagem : `${meta.total.toLocaleString("pt-BR")} imóveis na base · atualizado: ${quando}`;
   $("btnColetar").disabled = st.rodando;
+  ultimoStatus = st;
   return st.rodando;
 }
 
@@ -226,6 +242,7 @@ async function iniciar() {
   await atualizarInfo();
   $("regioes").innerHTML = Object.entries(meta.regioes).map(([k,n]) => `<label class="ck"><input type="checkbox" value="${k}"> ${n}</label>`).join("");
   $("ufs").innerHTML = meta.ufs.map(u => `<label class="ck"><input type="checkbox" value="${u}">${u}</label>`).join("");
+  $("fontes").innerHTML = FONTES.map(([k,n]) => `<label class="ck"><input type="checkbox" value="${k}" checked> ${n}</label>`).join("");
   $("tipos").innerHTML = meta.tipos.map(t => `<label class="ck"><input type="checkbox" value="${t}" checked> ${t}</label>`).join("");
   await carregarSalvos();
   document.querySelector("aside").addEventListener("change", e => { if (e.target.id !== "salvos") { atualizarRegioes(); buscar(); } });
@@ -245,9 +262,17 @@ async function iniciar() {
     await carregarSalvos(); buscar();
   };
   $("btnMais").onclick = () => buscar(true);
+  $("btnImportar").onclick = () => $("arqCaixa").click();
+  $("arqCaixa").onchange = async () => {
+    const arq = $("arqCaixa").files[0]; if (!arq) return;
+    const r = await (await fetch("/api/importar", {method:"POST", body: await arq.arrayBuffer()})).json();
+    alert(r.erro ? "Não consegui ler o arquivo: " + r.erro : `${r.importados} imóveis da Caixa importados (${r.ufs.join(", ")}).`);
+    $("arqCaixa").value = ""; await atualizarInfo(); buscar();
+  };
   $("btnColetar").onclick = async () => {
     await api("/api/coletar", {});
-    const t = setInterval(async () => { if (!(await atualizarInfo())) { clearInterval(t); buscar(); } }, 2000);
+    const t = setInterval(async () => { if (!(await atualizarInfo())) { clearInterval(t); buscar();
+      if (ultimoStatus.erros.length) alert("Atualização concluída, com avisos:\n\n" + ultimoStatus.erros.join("\n")); } }, 2000);
     atualizarInfo();
   };
   buscar();
