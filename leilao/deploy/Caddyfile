@@ -1,0 +1,5 @@
+# HTTPS automático (Let's Encrypt). O domínio vem de DOMINIO no .env e precisa apontar para o IP da VPS.
+{$DOMINIO} {
+	encode gzip
+	reverse_proxy app:8000
+}

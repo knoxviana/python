@@ -1,0 +1,43 @@
+# Scanner de Leilões — rodar na VPS a partir da pasta leilao/:
+#   cp deploy/env.exemplo .env      (e edite)
+#   A) sem proxy reverso na VPS (Caddy faz o HTTPS):  docker compose --profile caddy up -d --build
+#   B) já tem Nginx/Traefik/etc.:                     docker compose up -d --build   (app em 127.0.0.1:8000)
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: leilao/Dockerfile
+    image: leiloes:latest
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DADOS_DIR: /data
+      HOST: 0.0.0.0
+      PORT: "8000"
+    volumes:
+      - dados:/data
+    ports:
+      - "127.0.0.1:${PORTA_LOCAL:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/login', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  caddy:
+    profiles: ["caddy"]
+    image: caddy:2
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_dados:/data
+    depends_on:
+      - app
+
+volumes:
+  dados:
+  caddy_dados:

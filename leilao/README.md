@@ -49,21 +49,38 @@ no celular, mesmo com o app fechado. Rodando só no seu computador, chega enquan
   `https://SEU-ENDERECO/login?convite=CODIGO` (o código já vem preenchido).
 - Sem `CODIGO_CONVITE` definido, só a primeira conta pode ser criada.
 
-## Publicar (Railway)
+## Publicar na VPS (Docker)
 
-O repositório já tem `railway.json` e `leilao/Dockerfile`.
+Pré-requisitos: Docker com Compose e um domínio/subdomínio apontando para o IP da VPS
+(HTTPS é obrigatório para instalar no celular e para as notificações).
 
-1. Crie uma conta em railway.com (entre com o GitHub) e escolha um plano (o Hobby custa US$ 5/mês).
-2. **New Project → Deploy from GitHub repo →** escolha este repositório e a branch.
-3. No serviço criado: **Settings → Volumes → Add Volume** com o caminho `/data`
-   (é onde ficam o banco de dados e a chave das notificações; sem volume, tudo se perde a cada atualização).
-4. **Variables:**
-   - `CODIGO_CONVITE` = um código só seu (ex.: `familia-2026`)
-   - `CONTATO_PUSH` = `mailto:seu-email` (exigido pelos serviços de push)
-5. **Settings → Networking → Generate Domain.** Abra o endereço, crie a sua conta (vira administrador)
-   e clique em **Atualizar dados**. Depois os dados se atualizam sozinhos 1x por dia.
+```bash
+git clone <seu repositório> && cd <repositório>/leilao      # ou git pull, se já tiver
+cp deploy/env.exemplo .env && nano .env                     # CODIGO_CONVITE, CONTATO_PUSH, DOMINIO
+```
 
-Qualquer outro serviço que rode Docker com um disco persistente em `/data` também serve.
+**A) VPS sem proxy reverso** (portas 80 e 443 livres). O Caddy emite o certificado sozinho:
+```bash
+docker compose --profile caddy up -d --build
+```
+
+**B) VPS que já tem Nginx/Traefik/etc.** O app fica só em `127.0.0.1:8000`:
+```bash
+docker compose up -d --build
+```
+e aponte o seu proxy para `http://127.0.0.1:8000`, repassando `X-Forwarded-Proto: https`
+(exemplo pronto em `deploy/nginx.conf.exemplo`).
+
+Depois: abra `https://SEU-DOMINIO`, crie a sua conta (vira administrador) e clique em **Atualizar dados**.
+
+Comandos úteis:
+```bash
+docker compose logs -f app        # acompanhar (coleta, erros)
+git pull && docker compose up -d --build    # atualizar para a versão nova
+docker compose exec app python -m leilao coletar    # forçar uma coleta pelo terminal
+```
+Os dados ficam no volume Docker `dados` (sobrevive a atualizações). Backup:
+`docker compose cp app:/data ./backup-$(date +%F)`.
 
 ## O que ele faz
 
