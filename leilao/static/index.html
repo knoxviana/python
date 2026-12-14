@@ -89,6 +89,21 @@
   .painel-alertas[hidden], .modal[hidden] { display:none; }
   .painel-alertas h4 { margin:0 0 10px; font-size:18px; font-weight:800; letter-spacing:-.02em; display:flex; align-items:center; gap:8px; }
   .painel-alertas h4 button { margin-left:auto; font-size:12px; padding:5px 10px; }
+  .meus-alertas { border:1.5px solid var(--preto); border-radius:14px; padding:10px 12px; margin:6px 0 14px; background:var(--creme); }
+  .meus-alertas .cab, .cab-recebidos { display:flex; align-items:center; gap:8px; font-size:14px; }
+  .meus-alertas .cab button { margin-left:auto; font-size:12px; padding:5px 10px; background:var(--preto); color:#fff; border-radius:999px; }
+  .cab-recebidos { margin-bottom:2px; color:var(--suave); font-size:12px; text-transform:uppercase; letter-spacing:.08em; font-family:var(--mono); }
+  .meu-alerta { display:flex; align-items:center; gap:8px; padding:8px 0; border-top:1px solid var(--borda); font-size:13px; }
+  .meu-alerta:first-child { border-top:0; }
+  .meu-alerta .txt { flex:1; min-width:0; }
+  .meu-alerta .txt small { display:block; color:var(--suave); font-size:11.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .meu-alerta button { border:1.5px solid var(--borda); background:#fff; border-radius:999px; padding:3px 9px; font-size:12px; cursor:pointer; }
+  .meu-alerta .liga { font-size:15px; padding:2px 8px; }
+  .meu-alerta .liga.on { border-color:var(--laranja); background:var(--laranja); }
+  .meu-alerta.off .txt { opacity:.55; }
+  #modalAlerta .rot { font:600 11px var(--mono); letter-spacing:.08em; text-transform:uppercase; color:var(--suave); margin:12px 0 4px; }
+  .al-checks { display:flex; flex-wrap:wrap; gap:4px 12px; font-size:13px; }
+  .al-checks label.ck { padding:1px 0; }
   .alerta { display:block; text-decoration:none; color:inherit; border-top:1px solid var(--borda); padding:10px 0; }
   .alerta.novo .t::before { content:"● "; color:var(--laranja); }
   .alerta .f { font:600 10.5px var(--mono); letter-spacing:.1em; text-transform:uppercase; color:var(--laranja); }
@@ -139,7 +154,33 @@
 <div class="painel-alertas" id="painelAlertas" hidden>
   <h4>Alertas <button id="btnLidas">Marcar como lidos</button></h4>
   <div class="aviso-notif" id="avisoNotif" hidden>Receba uma notificação quando entrar imóvel novo.<button id="btnNotif">Ativar</button></div>
+  <div class="meus-alertas">
+    <div class="cab"><b>Meus alertas</b><button id="btnNovoAlerta" class="prim">+ Criar alerta</button></div>
+    <div id="listaMeusAlertas"></div>
+  </div>
+  <div class="cab-recebidos"><b>Imóveis que chegaram</b></div>
   <div id="listaAlertas"></div>
+</div>
+<div class="modal" id="modalAlerta" hidden>
+  <div class="caixa" style="max-height:90vh; overflow:auto">
+    <h4 id="alTitulo">Novo alerta</h4>
+    <p>Você recebe uma notificação quando entrar um imóvel novo que bata com ele.</p>
+    <input type="text" id="alNome" placeholder="Nome (ex.: Casa em Floripa até 500 mil)">
+    <div class="rot">Onde</div>
+    <select id="alOnde">
+      <option value="regioes">Nas regiões que eu escolher</option>
+      <option value="perto">Num raio a partir de onde estou agora</option>
+      <option value="brasil">Em todo o Brasil</option>
+    </select>
+    <div id="alRegioes" class="al-checks"></div>
+    <div id="alRaio" class="raio" hidden><input type="range" id="alKm" min="5" max="500" step="5" value="50"><span id="alKmTxt">50 km</span></div>
+    <div class="rot">Tipo</div>
+    <div id="alTipos" class="al-checks"></div>
+    <div class="rot">Preço máximo (opcional)</div>
+    <input type="number" id="alPrecoMax" placeholder="Ex.: 500000">
+    <label class="ck" style="margin-top:10px"><input type="checkbox" id="alSemProblema" checked> Só sem problemas (desocupado e sem ação judicial)</label>
+    <div class="acoes"><button id="alCancelar">Cancelar</button><button class="prim" id="alCriar">Criar alerta</button></div>
+  </div>
 </div>
 <div class="modal" id="modalSalvar" hidden>
   <div class="caixa">
@@ -371,16 +412,25 @@ async function carregarResumo() {
     est.cidades.map(c => chip(esc(c.cidade), c.total, selecao.cidade === c.cidade_norm, `data-cidade="${esc(c.cidade_norm)}"`)).join("");
 }
 
+function ativarPerto(p) {
+  perto = {...p};
+  $("km").value = p.km; $("kmTxt").textContent = `${p.km} km`;
+  $("btnPerto").classList.add("ativo"); $("raio").hidden = false; $("optDist").hidden = false; $("ordem").value = "distancia";
+}
+function sairPerto(atualizar) {
+  perto = null; $("btnPerto").classList.remove("ativo"); $("raio").hidden = true; $("optDist").hidden = true;
+  if ($("ordem").value === "distancia") $("ordem").value = "desconto";
+  if (atualizar) buscar();
+}
 function ligarPerto() {
   $("btnPerto").onclick = () => {
     if (perto) return;
     if (!navigator.geolocation) { alert("Este aparelho não informa a localização."); return; }
     $("btnPerto").textContent = "📍 Localizando…";
     navigator.geolocation.getCurrentPosition(pos => {
-      perto = {lat: pos.coords.latitude, lon: pos.coords.longitude, km: Number($("km").value)};
+      $("btnPerto").textContent = "📍 Perto de mim";
       selecao = {uf: null, cidade: null};
-      $("btnPerto").textContent = "📍 Perto de mim"; $("btnPerto").classList.add("ativo");
-      $("raio").hidden = false; $("optDist").hidden = false; $("ordem").value = "distancia";
+      ativarPerto({lat: pos.coords.latitude, lon: pos.coords.longitude, km: Number($("km").value)});
       buscar();
     }, err => {
       $("btnPerto").textContent = "📍 Perto de mim";
@@ -393,11 +443,7 @@ function ligarPerto() {
     $("kmTxt").textContent = `${$("km").value} km`;
     if (perto) { perto.km = Number($("km").value); clearTimeout(t); t = setTimeout(buscar, 300); }
   };
-  $("btnPertoSair").onclick = () => {
-    perto = null; $("btnPerto").classList.remove("ativo"); $("raio").hidden = true; $("optDist").hidden = true;
-    if ($("ordem").value === "distancia") $("ordem").value = "desconto";
-    buscar();
-  };
+  $("btnPertoSair").onclick = () => sairPerto(true);
   $("resumo").onclick = e => {
     const b = e.target.closest(".chip"); if (!b) return;
     const uf = b.dataset.uf || null;
@@ -444,7 +490,7 @@ async function iniciar() {
   $("fontes").innerHTML = FONTES.map(([k,n]) => `<label class="ck"><input type="checkbox" value="${k}" checked> ${n}</label>`).join("");
   $("tipos").innerHTML = meta.tipos.map(t => `<label class="ck"><input type="checkbox" value="${t}" checked> ${t}</label>`).join("");
   await carregarSalvos();
-  ligarPerto();
+  ligarPerto(); ligarMeusAlertas();
   document.querySelector("aside").addEventListener("change", e => { if (e.target.id !== "salvos") { atualizarRegioes(); buscar(); } });
   let tempo; document.querySelector("aside").addEventListener("input", e => { if (e.target.type !== "checkbox") { clearTimeout(tempo); tempo = setTimeout(buscar, 400); } });
   $("ordem").onchange = () => buscar();
@@ -464,11 +510,11 @@ async function iniciar() {
     if ($("optAlertar").checked) pedirPermissao();
     carregarSalvos(nome);
   };
-  $("btnSino").onclick = () => { $("painelAlertas").hidden = !$("painelAlertas").hidden; if (!$("painelAlertas").hidden) carregarAlertas(); };
+  $("btnSino").onclick = () => { $("painelAlertas").hidden = !$("painelAlertas").hidden; if (!$("painelAlertas").hidden) { carregarAlertas(); carregarMeusAlertas(); } };
   $("btnLidas").onclick = async () => { await api("/api/alertas/lidas", {}); carregarAlertas(); };
   $("btnNotif").onclick = () => pedirPermissao();
-  document.addEventListener("click", e => { if (!$("painelAlertas").hidden && !e.target.closest("#painelAlertas, #btnSino")) $("painelAlertas").hidden = true; });
-  navigator.serviceWorker?.addEventListener("message", e => { if (e.data?.abrirAlertas) { $("painelAlertas").hidden = false; carregarAlertas(); } });
+  document.addEventListener("click", e => { if (!$("painelAlertas").hidden && !e.target.closest("#painelAlertas, #btnSino, #modalAlerta")) $("painelAlertas").hidden = true; });
+  navigator.serviceWorker?.addEventListener("message", e => { if (e.data?.abrirAlertas) { $("painelAlertas").hidden = false; carregarAlertas(); carregarMeusAlertas(); } });
   if (new URLSearchParams(location.search).has("alertas")) { $("painelAlertas").hidden = false; }
   if ("Notification" in window && Notification.permission === "granted") inscreverPush(false).catch(() => {});
   await carregarAlertas(true);
@@ -497,6 +543,106 @@ async function iniciar() {
 }
 // ---------- alertas e notificações ----------
 let jaVistos = null;
+// ---- alertas do usuário: cada filtro com 🔔 é um alerta; pode ter vários
+function descreverFiltro(f) {
+  const p = [];
+  if (f.perto) p.push(`raio de ${Math.round(f.perto.km)} km`);
+  else if (f.todo_brasil) p.push("todo o Brasil");
+  else p.push([...(f.regioes || []).map(r => meta.regioes[r] || r), ...(f.ufs || [])].join(", ") || "nenhuma região");
+  if (f.tipos?.length) p.push(f.tipos.join("/"));
+  if (f.preco_max) p.push(`até ${brl(f.preco_max)}`);
+  if (f.excluir_ocupado) p.push("sem ocupado");
+  return p.join(" · ");
+}
+async function carregarMeusAlertas() {
+  filtros = await api("/api/filtros");
+  const lista = filtros.filter(f => f.alertar).concat(filtros.filter(f => !f.alertar));
+  $("listaMeusAlertas").innerHTML = lista.length ? lista.map(f => `
+    <div class="meu-alerta ${f.alertar ? "" : "off"}" data-nome="${esc(f.nome)}">
+      <button class="liga ${f.alertar ? "on" : ""}" data-acao="ligar" title="${f.alertar ? "Desligar aviso" : "Ligar aviso"}">${f.alertar ? "🔔" : "🔕"}</button>
+      <div class="txt"><b>${esc(f.nome)}</b><small>${esc(descreverFiltro(f.filtro))}</small></div>
+      <button data-acao="ver" title="Ver os imóveis deste alerta">Ver</button>
+      <button data-acao="apagar" title="Apagar">✕</button>
+    </div>`).join("") : `<p class="s" style="color:var(--suave); margin:6px 0 0">Nenhum alerta. Crie um para ser avisado.</p>`;
+}
+function abrirNovoAlerta() {
+  const f = lerFiltro();
+  $("alNome").value = "";
+  $("alRegioes").innerHTML = Object.entries(meta.regioes).map(([k, n]) =>
+    `<label class="ck"><input type="checkbox" value="${k}" ${(f.regioes || []).includes(k) ? "checked" : ""}> ${n}</label>`).join("");
+  $("alTipos").innerHTML = meta.tipos.map(t =>
+    `<label class="ck"><input type="checkbox" value="${t}" ${!f.tipos?.length || f.tipos.includes(t) ? "checked" : ""}> ${t}</label>`).join("");
+  $("alOnde").value = perto ? "perto" : f.todo_brasil ? "brasil" : "regioes";
+  $("alKm").value = perto ? perto.km : 50; $("alKmTxt").textContent = `${$("alKm").value} km`;
+  $("alPrecoMax").value = f.preco_max || "";
+  $("alSemProblema").checked = true;
+  mostrarOnde();
+  $("modalAlerta").hidden = false; $("alNome").focus();
+}
+function mostrarOnde() {
+  $("alRegioes").hidden = $("alOnde").value !== "regioes";
+  $("alRaio").hidden = $("alOnde").value !== "perto";
+}
+function posicaoAtual() {
+  return new Promise((ok, erro) => {
+    if (perto) return ok({lat: perto.lat, lon: perto.lon});
+    if (!navigator.geolocation) return erro(new Error("Este aparelho não informa a localização."));
+    navigator.geolocation.getCurrentPosition(p => ok({lat: p.coords.latitude, lon: p.coords.longitude}),
+      () => erro(new Error("Permita a localização para este site para criar um alerta por raio.")), {timeout: 15000, maximumAge: 600000});
+  });
+}
+async function criarAlerta() {
+  const nome = $("alNome").value.trim();
+  if (!nome) return $("alNome").focus();
+  if (filtros.some(f => f.nome === nome) && !confirm(`Já existe "${nome}". Substituir?`)) return;
+  const f = lerFiltro();
+  f.todo_brasil = $("alOnde").value === "brasil";
+  f.regioes = $("alOnde").value === "regioes" ? [...document.querySelectorAll("#alRegioes input:checked")].map(e => e.value) : [];
+  f.ufs = [];
+  if ($("alOnde").value === "regioes" && !f.regioes.length) { alert("Escolha pelo menos uma região."); return; }
+  delete f.perto;
+  if ($("alOnde").value === "perto") {
+    try { const pos = await posicaoAtual(); f.perto = {...pos, km: Number($("alKm").value)}; }
+    catch (e) { alert(e.message); return; }
+  }
+  f.tipos = [...document.querySelectorAll("#alTipos input:checked")].map(e => e.value);
+  if (f.tipos.length === meta.tipos.length) f.tipos = [];
+  f.preco_max = $("alPrecoMax").value ? Number($("alPrecoMax").value) : null;
+  const semProblema = $("alSemProblema").checked;
+  f.excluir_ocupado = semProblema; f.excluir_acao_judicial = semProblema;
+  f.novos_dias = null;
+  const r = await api("/api/filtros", {nome, filtro: f, padrao: false, alertar: true});
+  if (r.erro) { alert(r.erro); return; }
+  $("modalAlerta").hidden = true;
+  pedirPermissao();
+  await carregarMeusAlertas(); carregarSalvos($("salvos").value);
+}
+function ligarMeusAlertas() {
+  $("btnNovoAlerta").onclick = abrirNovoAlerta;
+  $("alOnde").onchange = mostrarOnde;
+  $("alKm").oninput = () => $("alKmTxt").textContent = `${$("alKm").value} km`;
+  $("alCancelar").onclick = () => $("modalAlerta").hidden = true;
+  $("alCriar").onclick = criarAlerta;
+  $("listaMeusAlertas").onclick = async e => {
+    const b = e.target.closest("button"); if (!b) return;
+    const f = filtros.find(x => x.nome === b.closest(".meu-alerta").dataset.nome); if (!f) return;
+    if (b.dataset.acao === "ligar") {
+      await api("/api/filtros", {nome: f.nome, filtro: f.filtro, padrao: f.padrao, alertar: !f.alertar});
+      if (!f.alertar) pedirPermissao();
+      await carregarMeusAlertas(); carregarSalvos($("salvos").value);
+    } else if (b.dataset.acao === "apagar") {
+      if (!confirm(`Apagar "${f.nome}"?`)) return;
+      await api("/api/filtros/" + encodeURIComponent(f.nome), undefined, "DELETE");
+      await carregarMeusAlertas(); carregarSalvos();
+    } else if (b.dataset.acao === "ver") {
+      $("salvos").value = f.nome; aplicarFiltro(f.filtro);
+      selecao = {uf: null, cidade: null};
+      if (f.filtro.perto) ativarPerto(f.filtro.perto); else if (perto) sairPerto(false);
+      $("painelAlertas").hidden = true; buscar();
+    }
+  };
+}
+
 async function carregarAlertas(primeira) {
   const r = await api("/api/alertas");
   $("numAlertas").textContent = r.nao_lidas || "";

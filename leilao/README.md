@@ -132,6 +132,14 @@ para você não perder oportunidade, a menos que marque "Só os já analisados".
   Arraste a barra para aumentar ou diminuir o raio. A distância é até o centro da cidade do imóvel (base pública do IBGE,
   em `municipios.csv`), então é aproximada. O ✕ volta para as regiões do filtro.
 
+## Alertas
+
+No sino ficam **Meus alertas**: cada um é um filtro com aviso. Dá para ter quantos quiser.
+- **+ Criar alerta**: nome, onde (regiões escolhidas, um raio a partir de onde você está agora, ou todo o Brasil),
+  tipo, preço máximo e "só sem problemas". Os outros critérios vêm do filtro aberto na tela.
+- 🔔/🔕 liga e desliga o aviso, **Ver** abre os imóveis do alerta na tela principal e ✕ apaga.
+- O aviso chega quando entra um imóvel novo que bate com o alerta (os que já estavam lá quando ele foi criado não avisam).
+
 ## Filtros
 
 - **Filtro padrão "Minhas regiões — sem problemas"**: SC inteiro, Rio (Zona Sul e Barra),

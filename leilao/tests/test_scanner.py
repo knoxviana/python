@@ -496,3 +496,23 @@ class TestesGeo(unittest.TestCase):
         self.assertEqual([(x["cidade"], x["total"]) for x in res[0]["cidades"]], [("Palhoça", 2), ("São José", 1)])
         self.assertEqual(banco.buscar(c, dict(todos, so_uf="SC", so_cidade="PALHOCA"))["total"], 2)
         self.assertEqual(banco.resumo(c, dict(todos, so_uf="RJ"))[0]["uf"], "SC")  # o resumo ignora a seleção
+
+    def test_alerta_por_raio(self):
+        import os
+        import time
+        from leilao import contas, geo
+        c = banco.conectar(Path(tempfile.mkdtemp()) / "r.db")
+        os.environ.pop("CODIGO_CONVITE", None)
+        uid = contas.cadastrar(c, "r@teste.com", "R", "senha-forte", "")
+        base = {"preco": 100.0, "tipo": "Casa"}
+        banco.salvar_lista(c, "bradesco", None, [dict(base, numero="1", uf="SC", cidade="Palhoça")])
+        lat, lon = geo.coordenadas("SC", "PALHOCA")
+        banco.salvar_filtro(c, uid, "Perto de casa", dict(banco.FILTRO_PADRAO, excluir_ocupado=False,
+                                                          perto={"lat": lat, "lon": lon, "km": 50}), False, True)
+        time.sleep(0.01)
+        inicio = time.time()
+        banco.salvar_lista(c, "bradesco", None, [dict(base, numero="1", uf="SC", cidade="Palhoça"),
+                                                 dict(base, numero="2", uf="SC", cidade="São José"),
+                                                 dict(base, numero="3", uf="RJ", cidade="Rio de Janeiro")])
+        novos = banco.gerar_alertas(c, inicio)
+        self.assertEqual([i["numero"] for i in novos[uid]], ["2"])  # só o novo dentro do raio
