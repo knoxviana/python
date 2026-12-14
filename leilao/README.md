@@ -124,6 +124,14 @@ Os dados ficam no volume Docker `dados` (sobrevive a atualizações). Backup:
 O que não foi possível identificar aparece como **"verificar"** (amarelo): não é eliminado,
 para você não perder oportunidade, a menos que marque "Só os já analisados".
 
+## Tela principal: por região e perto de mim
+
+- Acima da lista aparecem os **estados** com a quantidade de imóveis que o filtro trouxe. Toque num estado para ver só ele
+  e abrir as **cidades**; toque numa cidade para ver só ela. Isso não muda o filtro salvo.
+- **Perto de mim**: o app pede a sua localização e mostra os imóveis num raio (5 a 500 km), do mais perto para o mais longe.
+  Arraste a barra para aumentar ou diminuir o raio. A distância é até o centro da cidade do imóvel (base pública do IBGE,
+  em `municipios.csv`), então é aproximada. O ✕ volta para as regiões do filtro.
+
 ## Filtros
 
 - **Filtro padrão "Minhas regiões — sem problemas"**: SC inteiro, Rio (Zona Sul e Barra),

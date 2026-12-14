@@ -197,6 +197,8 @@ def criar(c):
                     d = self._corpo()
                     return self._json(banco.buscar(c, d.get("filtro"), min(int(d.get("limite", 60)), 200),
                                                    int(d.get("deslocamento", 0))))
+                if p == "/api/resumo":
+                    return self._json(banco.resumo(c, self._corpo().get("filtro")))
                 if p == "/api/filtros":
                     d = self._corpo()
                     if not (d.get("nome") or "").strip():

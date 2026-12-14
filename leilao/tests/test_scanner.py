@@ -465,3 +465,34 @@ class TestesItauOutrasLeiloeiras(unittest.TestCase):
         banco.salvar_lista(c, "itau", None, [dict(base, numero="zuk-2")], prefixo="zuk-")
         ativos = {r[0] for r in c.execute("SELECT id FROM imoveis WHERE ativo=1")}
         self.assertEqual(ativos, {"itau:mega-1", "itau:zuk-2"})
+
+
+class TestesGeo(unittest.TestCase):
+    def test_distancia_e_cidades(self):
+        from leilao import geo
+        self.assertIsNotNone(geo.coordenadas("SC", "PALHOCA"))
+        self.assertIsNotNone(geo.coordenadas("GO", "CALDAS NOVAS-GO"))  # sufixo da UF
+        self.assertIsNotNone(geo.coordenadas("DF", "CEILANDIA"))  # região de Brasília
+        self.assertIsNone(geo.coordenadas("SC", "CIDADE QUE NAO EXISTE"))
+        d = geo.distancia("SC", "SAO JOSE", *geo.coordenadas("SC", "PALHOCA"))
+        self.assertTrue(2 < d < 15, d)
+
+    def test_perto_de_mim_e_resumo(self):
+        from leilao import geo
+        c = banco.conectar(Path(tempfile.mkdtemp()) / "g.db")
+        base = {"preco": 100.0, "tipo": "Casa"}
+        banco.salvar_lista(c, "bradesco", None, [
+            dict(base, numero="1", uf="SC", cidade="Palhoça"), dict(base, numero="2", uf="SC", cidade="São José"),
+            dict(base, numero="3", uf="SC", cidade="Palhoça"), dict(base, numero="4", uf="RJ", cidade="Rio de Janeiro")])
+        lat, lon = geo.coordenadas("SC", "PALHOCA")
+        f = dict(banco.FILTRO_PADRAO, perto={"lat": lat, "lon": lon, "km": 30}, ordem="distancia")
+        r = banco.buscar(c, f)
+        self.assertEqual([i["numero"] for i in r["itens"]][-1], "2")  # São José é o mais longe dos três
+        self.assertEqual(r["total"], 3)  # o Rio fica fora do raio
+        self.assertEqual(banco.buscar(c, dict(f, perto=dict(f["perto"], km=2000)))["total"], 4)
+        todos = dict(banco.FILTRO_PADRAO, todo_brasil=True)
+        res = banco.resumo(c, todos)
+        self.assertEqual([(e["uf"], e["total"]) for e in res], [("SC", 3), ("RJ", 1)])
+        self.assertEqual([(x["cidade"], x["total"]) for x in res[0]["cidades"]], [("Palhoça", 2), ("São José", 1)])
+        self.assertEqual(banco.buscar(c, dict(todos, so_uf="SC", so_cidade="PALHOCA"))["total"], 2)
+        self.assertEqual(banco.resumo(c, dict(todos, so_uf="RJ"))[0]["uf"], "SC")  # o resumo ignora a seleção

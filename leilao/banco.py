@@ -64,6 +64,8 @@ def conectar(caminho=None) -> sqlite3.Connection:
     p.parent.mkdir(parents=True, exist_ok=True)
     c = sqlite3.connect(p, check_same_thread=False)
     c.row_factory = sqlite3.Row
+    from . import geo
+    c.create_function("geo_dist", 4, geo.distancia, deterministic=True)
     c.execute("PRAGMA journal_mode=WAL")
     c.executescript(ESQUEMA)
     _migrar(c)
@@ -149,7 +151,19 @@ def salvar_analise(c, id_: str, analise: dict, status: str, edital: str | None =
     c.commit()
 
 
+def _perto(f: dict):
+    p = f.get("perto") or {}
+    try:
+        return float(p["lat"]), float(p["lon"]), float(p["km"])
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
 def _condicao_local(f: dict, args: list) -> str:
+    perto = _perto(f)
+    if perto:  # "perto de mim": o raio substitui as regiões
+        args.extend(perto)
+        return "geo_dist(uf, cidade_norm, ?, ?) <= ?"
     if f.get("todo_brasil"):
         return "1=1"
     partes = []
@@ -172,10 +186,14 @@ def _condicao_local(f: dict, args: list) -> str:
     return "(" + " OR ".join(partes) + ")" if partes else "1=0"
 
 
-def buscar(c, f: dict, limite=60, deslocamento=0) -> dict:
-    f = {**FILTRO_PADRAO, **(f or {})}
-    args: list = []
+def _onde(f: dict, args: list, com_selecao=True) -> str:
     w = ["ativo=1", _condicao_local(f, args)]
+    if com_selecao and f.get("so_uf"):  # clique no resumo por estado/cidade da tela principal
+        w.append("uf=?")
+        args.append(f["so_uf"])
+        if f.get("so_cidade"):
+            w.append("cidade_norm=?")
+            args.append(normalizar(f["so_cidade"]))
     if f.get("cidade"):
         w.append("(cidade_norm LIKE ? OR bairro_norm LIKE ?)")
         args += [f"%{normalizar(f['cidade'])}%"] * 2
@@ -212,13 +230,42 @@ def buscar(c, f: dict, limite=60, deslocamento=0) -> dict:
     if f.get("novos_dias"):
         w.append("primeiro_visto>=?")
         args.append(time.time() - float(f["novos_dias"]) * 86400)
+    return " AND ".join(w)
+
+
+def buscar(c, f: dict, limite=60, deslocamento=0) -> dict:
+    f = {**FILTRO_PADRAO, **(f or {})}
+    args: list = []
+    where = _onde(f, args)
+    perto = _perto(f)
     ordem = {"desconto": "desconto IS NULL, desconto DESC", "preco": "preco ASC", "preco_desc": "preco DESC",
-             "novos": "primeiro_visto DESC", "data": "COALESCE(data_leilao,'9999') ASC"}.get(f.get("ordem"), "desconto IS NULL, desconto DESC")
-    where = " AND ".join(w)
+             "novos": "primeiro_visto DESC", "data": "COALESCE(data_leilao,'9999') ASC",
+             "distancia": "distancia_km IS NULL, distancia_km ASC"}.get(f.get("ordem"), "desconto IS NULL, desconto DESC")
+    if ordem.startswith("distancia") and not perto:
+        ordem = "desconto IS NULL, desconto DESC"
+    distancia, args_dist = ("geo_dist(uf, cidade_norm, ?, ?)", list(perto[:2])) if perto else ("NULL", [])
     total = c.execute(f"SELECT COUNT(*) FROM imoveis WHERE {where}", args).fetchone()[0]
-    linhas = c.execute(f"SELECT * FROM imoveis WHERE {where} ORDER BY {ordem} LIMIT ? OFFSET ?",
-                       [*args, limite, deslocamento]).fetchall()
+    linhas = c.execute(f"SELECT *, {distancia} AS distancia_km FROM imoveis WHERE {where} ORDER BY {ordem} LIMIT ? OFFSET ?",
+                       [*args_dist, *args, limite, deslocamento]).fetchall()
     return {"total": total, "itens": [dict(l) for l in linhas]}
+
+
+def resumo(c, f: dict) -> list[dict]:
+    """Quantos imóveis o filtro traz em cada estado e cidade (para a tela principal abrir por região)."""
+    f = {**FILTRO_PADRAO, **(f or {})}
+    args: list = []
+    where = _onde(f, args, com_selecao=False)
+    estados: dict = {}
+    for r in c.execute(f"""SELECT uf, cidade_norm, MAX(cidade) AS cidade, COUNT(*) AS n FROM imoveis WHERE {where}
+                           GROUP BY uf, cidade_norm ORDER BY n DESC, cidade""", args):
+        e = estados.setdefault(r["uf"], {"uf": r["uf"], "total": 0, "cidades": []})
+        e["total"] += r["n"]
+        e["cidades"].append({"cidade": (r["cidade"] or "").title() if (r["cidade"] or "").isupper() else r["cidade"],
+                             "cidade_norm": r["cidade_norm"], "total": r["n"]})
+    return sorted(estados.values(), key=lambda e: -e["total"])
+
+
+
 
 
 def gerar_alertas(c, desde: float) -> dict[int, list[dict]]:

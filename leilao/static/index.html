@@ -39,6 +39,21 @@
   .ufs { display:grid; grid-template-columns:repeat(6,1fr); gap:2px 4px; font:12px var(--mono); }
   details summary { cursor:pointer; color:var(--laranja); margin:6px 0; font-weight:600; }
   section { padding:22px 28px; }
+  .locbar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:10px; }
+  .perto { border:1.5px solid var(--preto); background:#fff; border-radius:999px; padding:7px 14px; font-weight:700; cursor:pointer; }
+  .perto.ativo { background:var(--laranja); border-color:var(--laranja); color:#fff; }
+  .raio { display:flex; align-items:center; gap:10px; flex:1 1 220px; }
+  .raio[hidden], .resumo[hidden] { display:none; }
+  .raio input[type=range] { flex:1; accent-color:var(--laranja); }
+  .raio span { font:700 15px var(--mono); min-width:64px; }
+  .raio button { border:0; background:none; font-size:16px; cursor:pointer; }
+  .resumo { display:flex; gap:6px; overflow-x:auto; padding-bottom:6px; margin-bottom:8px; scrollbar-width:thin; }
+  .resumo .chip { flex:0 0 auto; border:1.5px solid var(--borda); background:#fff; border-radius:999px; padding:5px 12px; font-size:13px; cursor:pointer; white-space:nowrap; }
+  .resumo .chip b { font-family:var(--mono); font-size:12px; color:var(--suave); margin-left:4px; }
+  .resumo .chip.sel { border-color:var(--preto); background:var(--preto); color:#fff; }
+  .resumo .chip.sel b { color:var(--laranja); }
+  .resumo.cidades .chip { font-size:12.5px; background:var(--creme); }
+  .loc .dist { color:var(--laranja); font-weight:700; }
   .topo { display:flex; align-items:flex-end; gap:12px; margin-bottom:18px; }
   .topo .cont { font-size:30px; font-weight:800; letter-spacing:-.03em; line-height:1; }
   .topo .cont b { color:var(--laranja); }
@@ -216,11 +231,21 @@
 </aside>
 
 <section>
+  <div class="locbar">
+    <button id="btnPerto" class="perto" title="Mostrar os imóveis num raio a partir de onde você está">📍 Perto de mim</button>
+    <div class="raio" id="raio" hidden>
+      <input type="range" id="km" min="5" max="500" step="5" value="50" aria-label="Raio em km">
+      <span id="kmTxt">50 km</span>
+      <button id="btnPertoSair" title="Voltar para as regiões do filtro">✕</button>
+    </div>
+  </div>
+  <div class="resumo" id="resumo"></div>
+  <div class="resumo cidades" id="resumoCidades" hidden></div>
   <div class="topo">
     <span class="cont" id="contagem">—</span>
     <select id="ordem">
       <option value="desconto">Maior desconto</option><option value="preco">Menor preço</option>
-      <option value="preco_desc">Maior preço</option><option value="data">Leilão mais próximo</option><option value="novos">Mais recentes</option>
+      <option value="preco_desc">Maior preço</option><option value="data">Leilão mais próximo</option><option value="distancia" id="optDist" hidden>Mais perto de mim</option><option value="novos">Mais recentes</option>
     </select>
   </div>
   <div class="grade" id="grade"></div>
@@ -230,12 +255,21 @@
 
 <script>
 const $ = id => document.getElementById(id);
+const esc = t => String(t ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
 const brl = v => !v ? "Consultar" : v.toLocaleString("pt-BR", {style:"currency", currency:"BRL", maximumFractionDigits:0});
 const CHECKS = ["todo_brasil","excluir_ocupado","excluir_condominio_ilimitado","excluir_tributos_comprador",
                 "excluir_acao_judicial","exigir_financiamento","exigir_fgts","somente_analisados"];
 const CAMPOS = ["cidade","texto","preco_min","preco_max","desconto_min","novos_dias","ordem"];
 let ultimoStatus = {erros: []};
 let meta, filtros = [], pagina = 0, agora = Date.now()/1000;
+// seleção feita na tela principal (não entra nos filtros salvos): estado/cidade clicados e o "perto de mim"
+let selecao = {uf: null, cidade: null}, perto = null;
+function filtroBusca() {
+  const f = lerFiltro();
+  if (selecao.uf) { f.so_uf = selecao.uf; if (selecao.cidade) f.so_cidade = selecao.cidade; }
+  if (perto) f.perto = perto;
+  return f;
+}
 const FONTES = [["caixa","Caixa"],["bradesco","Bradesco"],["itau","Itaú"]];
 const NOME_FONTE = Object.fromEntries(FONTES);
 const dataBR = d => d ? d.split("-").reverse().join("/") : "";
@@ -302,7 +336,7 @@ function card(i) {
   return `<div class="card">
     ${i.imagem ? `<div class="foto" style="background-image:url('${i.imagem}')"></div>` : ""}
     <div class="eyebrow">${NOME_FONTE[i.fonte] || i.fonte} · ${i.modalidade || ""}${i.data_leilao ? ` · leilão ${dataBR(i.data_leilao)}` : ""}</div>
-    <div class="loc">${i.cidade} / ${i.uf} — ${i.bairro || ""}</div>
+    <div class="loc">${i.cidade} / ${i.uf} — ${i.bairro || ""}${i.distancia_km != null ? ` <span class="dist" title="Distância até o centro da cidade">· ${i.distancia_km < 1 ? "na sua cidade" : `a ${Math.round(i.distancia_km)} km`}</span>` : ""}</div>
     <div class="end">${i.endereco || ""}</div>
     <div class="precos"><span class="preco">${brl(i.preco)}</span>${i.avaliacao ? `<span class="aval">${brl(i.avaliacao)}</span>` : ""}
       ${i.desconto ? `<span class="desc">-${Math.round(i.desconto)}%</span>` : ""}</div>
@@ -314,12 +348,67 @@ function card(i) {
 
 async function buscar(mais) {
   pagina = mais ? pagina + 1 : 0;
-  const r = await api("/api/buscar", {filtro: lerFiltro(), limite: 60, deslocamento: pagina*60});
+  if (!mais) carregarResumo();
+  const r = await api("/api/buscar", {filtro: filtroBusca(), limite: 60, deslocamento: pagina*60});
   $("contagem").innerHTML = `<b>${r.total.toLocaleString("pt-BR")}</b> oportunidade${r.total === 1 ? "" : "s"}.`;
   const html = r.itens.map(card).join("");
   if (mais) $("grade").insertAdjacentHTML("beforeend", html);
   else $("grade").innerHTML = html || `<div class="vazio">Nenhum imóvel com esses filtros.${meta.total ? "" : "<br><br>Ainda não há dados: clique em <b>Atualizar dados</b>."}</div>`;
   $("btnMais").hidden = (pagina+1)*60 >= r.total;
+}
+
+async function carregarResumo() {
+  const f = filtroBusca(); delete f.so_uf; delete f.so_cidade;
+  const estados = await api("/api/resumo", {filtro: f});
+  if (selecao.uf && !estados.some(e => e.uf === selecao.uf)) selecao = {uf: null, cidade: null};
+  const total = estados.reduce((a, e) => a + e.total, 0);
+  const chip = (txt, n, sel, attrs) => `<button class="chip${sel ? " sel" : ""}" ${attrs}>${txt}<b>${n}</b></button>`;
+  $("resumo").innerHTML = estados.length < 1 ? "" : chip("Todos", total, !selecao.uf, 'data-uf=""') +
+    estados.map(e => chip(e.uf, e.total, selecao.uf === e.uf, `data-uf="${e.uf}"`)).join("");
+  const est = estados.find(e => e.uf === selecao.uf);
+  $("resumoCidades").hidden = !est || est.cidades.length < 2;
+  if (est) $("resumoCidades").innerHTML = chip(`Todo ${est.uf}`, est.total, !selecao.cidade, `data-cidade=""`) +
+    est.cidades.map(c => chip(esc(c.cidade), c.total, selecao.cidade === c.cidade_norm, `data-cidade="${esc(c.cidade_norm)}"`)).join("");
+}
+
+function ligarPerto() {
+  $("btnPerto").onclick = () => {
+    if (perto) return;
+    if (!navigator.geolocation) { alert("Este aparelho não informa a localização."); return; }
+    $("btnPerto").textContent = "📍 Localizando…";
+    navigator.geolocation.getCurrentPosition(pos => {
+      perto = {lat: pos.coords.latitude, lon: pos.coords.longitude, km: Number($("km").value)};
+      selecao = {uf: null, cidade: null};
+      $("btnPerto").textContent = "📍 Perto de mim"; $("btnPerto").classList.add("ativo");
+      $("raio").hidden = false; $("optDist").hidden = false; $("ordem").value = "distancia";
+      buscar();
+    }, err => {
+      $("btnPerto").textContent = "📍 Perto de mim";
+      alert(err.code === 1 ? "Para usar o Perto de mim, permita a localização para este site nas configurações do navegador."
+                           : "Não consegui pegar sua localização agora. Tente de novo.");
+    }, {enableHighAccuracy: false, timeout: 15000, maximumAge: 600000});
+  };
+  let t;
+  $("km").oninput = () => {
+    $("kmTxt").textContent = `${$("km").value} km`;
+    if (perto) { perto.km = Number($("km").value); clearTimeout(t); t = setTimeout(buscar, 300); }
+  };
+  $("btnPertoSair").onclick = () => {
+    perto = null; $("btnPerto").classList.remove("ativo"); $("raio").hidden = true; $("optDist").hidden = true;
+    if ($("ordem").value === "distancia") $("ordem").value = "desconto";
+    buscar();
+  };
+  $("resumo").onclick = e => {
+    const b = e.target.closest(".chip"); if (!b) return;
+    const uf = b.dataset.uf || null;
+    selecao = {uf: selecao.uf === uf ? null : uf, cidade: null};
+    buscar();
+  };
+  $("resumoCidades").onclick = e => {
+    const b = e.target.closest(".chip"); if (!b) return;
+    selecao.cidade = b.dataset.cidade || null;
+    buscar();
+  };
 }
 
 async function carregarSalvos(selecionar) {
@@ -355,6 +444,7 @@ async function iniciar() {
   $("fontes").innerHTML = FONTES.map(([k,n]) => `<label class="ck"><input type="checkbox" value="${k}" checked> ${n}</label>`).join("");
   $("tipos").innerHTML = meta.tipos.map(t => `<label class="ck"><input type="checkbox" value="${t}" checked> ${t}</label>`).join("");
   await carregarSalvos();
+  ligarPerto();
   document.querySelector("aside").addEventListener("change", e => { if (e.target.id !== "salvos") { atualizarRegioes(); buscar(); } });
   let tempo; document.querySelector("aside").addEventListener("input", e => { if (e.target.type !== "checkbox") { clearTimeout(tempo); tempo = setTimeout(buscar, 400); } });
   $("ordem").onchange = () => buscar();
@@ -467,7 +557,6 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
 iniciar();
 
 // ---- convites (só administrador): cada pessoa recebe o próprio código, enviado por WhatsApp ou e-mail
-const esc = t => String(t ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
 function textoConvite(nome, link) {
   return `Olá${nome ? " " + nome : ""}! Aqui está seu convite para o app de leilões de imóveis: ${link}\n` +
          `Abra o link, crie sua conta e escolha as regiões que te interessam. O convite vale por 14 dias.`;
