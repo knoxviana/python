@@ -14,6 +14,8 @@ New-Item -ItemType Directory -Force -Path $pasta | Out-Null
 $log = Join-Path $pasta "caixa.log"
 function Log($m) { $l = "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')  $m"; Write-Output $l; Add-Content -Path $log -Value $l -Encoding UTF8 }
 
+# "-File ... -Ufs SC,RJ" chega como um texto só: separa por vírgula/espaço
+$Ufs = @($Ufs | ForEach-Object { $_ -split '[,; ]+' } | Where-Object { $_ } | ForEach-Object { $_.Trim().ToUpper() })
 if (-not $Vps) { Log "ERRO: defina a variável LEILOES_VPS (ex.: root@IP)"; exit 2 }
 
 $baixados = @()
