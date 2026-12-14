@@ -43,6 +43,9 @@
   .aviso-caixa[hidden] { display:none; }
   .aviso-caixa span { flex:1 1 260px; }
   .aviso-caixa a { color:var(--laranja); font-weight:700; }
+  .aviso-caixa.ok { background:#2b2b2b; padding:6px 18px; font-size:12px; }
+  .aviso-caixa .ufs-caixa { display:flex; gap:8px; flex-wrap:wrap; }
+  .aviso-caixa .ufs-caixa a { border:1.5px solid var(--laranja); border-radius:999px; padding:4px 10px; text-decoration:none; }
   .aviso-caixa button { background:var(--laranja); color:#fff; border:0; border-radius:999px; padding:6px 12px; font-weight:700; cursor:pointer; }
   small.idade { color:var(--suave); font-size:11px; } small.idade.velho { color:var(--laranja); }
   .locbar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:10px; }
@@ -234,7 +237,8 @@
   .convite .sit.aguardando { color:var(--laranja); } .convite .sit.usado { color:#2c7a3f; } .convite .sit.vencido { color:var(--suave); }
 </style>
 <div class="aviso-caixa" id="avisoCaixa" hidden><span></span>
-  <a href="https://venda-imoveis.caixa.gov.br/sistema/download-lista.asp" target="_blank" rel="noopener">Abrir site da Caixa</a>
+  <span class="ufs-caixa" id="ufsCaixa"></span>
+  <a href="https://venda-imoveis.caixa.gov.br/sistema/download-lista.asp" target="_blank" rel="noopener">Outros estados</a>
   <button id="btnImportar2">Importar planilhas</button></div>
 <main>
 <aside id="aside">
@@ -488,9 +492,14 @@ function mostrarIdadeFontes() {
   });
   // aviso para o administrador: a Caixa só entra pela planilha importada à mão
   const caixa = at.caixa, velha = !caixa || Date.now() / 1000 - caixa > 7 * 86400;
-  $("avisoCaixa").hidden = !(eu && eu.admin && velha);
-  $("avisoCaixa").querySelector("span").textContent = caixa
-    ? `A lista da Caixa foi importada ${idade(caixa)}. Baixe as planilhas novas no site da Caixa e importe.`
+  $("avisoCaixa").hidden = !(eu && eu.admin);
+  $("avisoCaixa").classList.toggle("ok", !velha);
+  $("ufsCaixa").innerHTML = UFS_CAIXA.map(uf =>
+    `<a href="https://venda-imoveis.caixa.gov.br/listaweb/Lista_imoveis_${uf}.csv" target="_blank" rel="noopener">Baixar lista ${uf} (Caixa)</a>`).join("");
+  $("avisoCaixa").querySelector("span").textContent = !velha
+    ? `Caixa importada ${idade(caixa)}.`
+    : caixa
+    ? `A lista da Caixa foi importada ${idade(caixa)}. Baixe as planilhas novas e importe.`
     : "Ainda não há imóveis da Caixa: o site bloqueia o download automático. Baixe as planilhas no site da Caixa e importe.";
 }
 
@@ -507,6 +516,8 @@ async function atualizarInfo() {
 }
 
 let eu = {};
+// estados com botão de download da planilha da Caixa no painel do admin; para incluir outro, acrescente a sigla
+const UFS_CAIXA = ["SC", "RJ"];
 async function iniciar() {
   eu = await api("/api/eu");
   if (!eu.admin) { $("btnImportar").hidden = true; $("btnColetar").hidden = true; }
