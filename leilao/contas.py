@@ -12,7 +12,10 @@ CREATE TABLE IF NOT EXISTS usuarios (id INTEGER PRIMARY KEY, email TEXT UNIQUE, 
   admin INTEGER DEFAULT 0, criado_em REAL);
 CREATE TABLE IF NOT EXISTS sessoes (token_hash TEXT PRIMARY KEY, usuario_id INTEGER, expira REAL);
 CREATE TABLE IF NOT EXISTS push (endpoint TEXT PRIMARY KEY, usuario_id INTEGER, dados TEXT, criado_em REAL);
+CREATE TABLE IF NOT EXISTS convites (codigo TEXT PRIMARY KEY, nome TEXT, contato TEXT, criado_por INTEGER,
+  criado_em REAL, expira REAL, usado_por INTEGER, usado_em REAL);
 """
+VALIDADE_CONVITE = 14 * 86400  # 14 dias
 
 
 def preparar(c):
@@ -43,14 +46,23 @@ class ErroConta(Exception):
 
 
 def cadastrar(c, email: str, nome: str, senha: str, convite: str) -> int:
-    esperado = os.environ.get("CODIGO_CONVITE", "")
+    """A primeira conta (administrador) entra com o CODIGO_CONVITE do servidor (ou sem código, se ele não existir).
+    Depois disso, cada pessoa precisa de um convite individual, gerado pelo administrador, que vale uma vez só."""
+    mestre = os.environ.get("CODIGO_CONVITE", "")
     primeiro = not c.execute("SELECT 1 FROM usuarios").fetchone()
-    # Sem CODIGO_CONVITE configurado, só a primeira conta (o administrador) pode ser criada.
-    if esperado:
-        if not hmac.compare_digest(convite.strip().encode(), esperado.encode()):
+    convite = convite.strip()
+    individual = None
+    if primeiro:
+        if mestre and not hmac.compare_digest(convite.encode(), mestre.encode()):
             raise ErroConta("Código de convite inválido.")
-    elif not primeiro:
-        raise ErroConta("Cadastro fechado. Peça um convite ao administrador.")
+    else:
+        individual = c.execute("SELECT codigo, usado_por, expira FROM convites WHERE codigo=?", (convite,)).fetchone()
+        if not individual:
+            raise ErroConta("Código de convite inválido. Peça um convite ao administrador.")
+        if individual["usado_por"]:
+            raise ErroConta("Este convite já foi usado. Peça um novo ao administrador.")
+        if individual["expira"] < time.time():
+            raise ErroConta("Este convite venceu. Peça um novo ao administrador.")
     email = email.strip().lower()
     if "@" not in email or len(email) > 200:
         raise ErroConta("E-mail inválido.")
@@ -60,8 +72,36 @@ def cadastrar(c, email: str, nome: str, senha: str, convite: str) -> int:
         raise ErroConta("Já existe uma conta com este e-mail.")
     cur = c.execute("INSERT INTO usuarios (email, nome, senha, admin, criado_em) VALUES (?,?,?,?,?)",
                     (email, nome.strip()[:80], _hash_senha(senha), int(primeiro), time.time()))
+    if individual:
+        c.execute("UPDATE convites SET usado_por=?, usado_em=? WHERE codigo=?", (cur.lastrowid, time.time(), convite))
     c.commit()
     return cur.lastrowid
+
+
+def criar_convite(c, admin_id: int, nome: str = "", contato: str = "") -> str:
+    """Convite individual (uso único, vale VALIDADE_CONVITE). Depois o link de pagamento vai chamar isto sozinho."""
+    codigo = secrets.token_urlsafe(9)
+    agora = time.time()
+    c.execute("INSERT INTO convites (codigo, nome, contato, criado_por, criado_em, expira) VALUES (?,?,?,?,?,?)",
+              (codigo, nome.strip()[:80], contato.strip()[:120], admin_id, agora, agora + VALIDADE_CONVITE))
+    c.commit()
+    return codigo
+
+
+def listar_convites(c) -> list[dict]:
+    agora = time.time()
+    lista = []
+    for r in c.execute("""SELECT v.*, u.email AS usado_email FROM convites v LEFT JOIN usuarios u ON u.id = v.usado_por
+                          ORDER BY v.criado_em DESC LIMIT 200"""):
+        d = dict(r)
+        d["situacao"] = "usado" if d["usado_por"] else "vencido" if d["expira"] < agora else "aguardando"
+        lista.append(d)
+    return lista
+
+
+def cancelar_convite(c, codigo: str):
+    c.execute("DELETE FROM convites WHERE codigo=? AND usado_por IS NULL", (codigo,))
+    c.commit()
 
 
 def entrar(c, email: str, senha: str) -> str:

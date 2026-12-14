@@ -30,6 +30,12 @@ def criar(c):
         def _https(self):
             return self.headers.get("X-Forwarded-Proto") == "https" or os.environ.get("FORCAR_HTTPS") == "1"
 
+        def _base(self):
+            if os.environ.get("URL_PUBLICA"):
+                return os.environ["URL_PUBLICA"].rstrip("/")
+            host = (self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or "localhost").split(",")[0].strip()
+            return f"{'https' if self._https() else 'http'}://{host}"
+
         def _ip(self):
             return (self.headers.get("X-Forwarded-For") or self.client_address[0]).split(",")[0].strip()
 
@@ -113,6 +119,10 @@ def criar(c):
                 return self._json(banco.listar_filtros(c, u["id"]))
             if p == "/api/alertas":
                 return self._json(banco.listar_alertas(c, u["id"]))
+            if p == "/api/convites":
+                if not u["admin"]:
+                    return self._json({"erro": "só o administrador pode fazer isso"}, 403)
+                return self._json({"convites": contas.listar_convites(c), "base": self._base()})
             if p == "/api/status":
                 return self._json(coleta.ESTADO)
             self._json({"erro": "não encontrado"}, 404)
@@ -200,6 +210,10 @@ def criar(c):
                                        "novos_alertas": sum(len(v) for v in novos.values())})
                 if p == "/api/coletar":
                     return self._json({"iniciou": coleta.em_segundo_plano(c)})
+                if p == "/api/convites":
+                    d = self._corpo()
+                    codigo = contas.criar_convite(c, u["id"], d.get("nome") or "", d.get("contato") or "")
+                    return self._json({"codigo": codigo, "link": f"{self._base()}/login?convite={codigo}"})
             except (ValueError, json.JSONDecodeError) as e:
                 return self._json({"erro": f"pedido inválido: {e}"}, 400)
             self._json({"erro": "não encontrado"}, 404)
@@ -210,6 +224,9 @@ def criar(c):
             u = self._usuario()
             if not u:
                 return self._json({"erro": "faça login"}, 401)
+            if self.path.startswith("/api/convites/") and u["admin"]:
+                contas.cancelar_convite(c, unquote(self.path[len("/api/convites/"):]))
+                return self._json({"ok": True})
             if self.path.startswith("/api/filtros/"):
                 banco.apagar_filtro(c, u["id"], unquote(self.path[len("/api/filtros/"):]))
                 return self._json({"ok": True})

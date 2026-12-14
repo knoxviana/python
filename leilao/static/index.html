@@ -95,6 +95,7 @@
     header .filtros-cel { order:0; }
     header #btnSino { order:2; }
     header #btnSair { order:3; }
+    header #btnConvites { order:2; }
     header .info { order:9; width:100%; margin:0; font-size:10.5px; }
     header #btnImportar, header #btnColetar { display:none; }
     .filtros-cel { display:inline-block; }
@@ -117,6 +118,7 @@
   <input type="file" id="arqCaixa" accept=".csv" hidden>
   <button id="btnImportar" class="sec" title="Planilha baixada do site da Caixa">Importar lista da Caixa</button>
   <button id="btnColetar">Atualizar dados</button>
+  <button id="btnConvites" class="sec" title="Convidar pessoas" hidden>Convites</button>
   <button id="btnSair" class="sec" title="Sair">Sair</button>
 </header>
 <div class="painel-alertas" id="painelAlertas" hidden>
@@ -134,6 +136,27 @@
     <div class="acoes"><button id="btnCancelar">Cancelar</button><button class="prim" id="btnConfirmar">Salvar</button></div>
   </div>
 </div>
+<div class="modal" id="modalConvites" hidden>
+  <div class="caixa" style="width:min(520px, calc(100vw - 32px)); max-height:88vh; overflow:auto">
+    <h4>Convites</h4>
+    <p>Cada convite é de uma pessoa só: vale uma vez, por 14 dias.</p>
+    <input type="text" id="convNome" placeholder="Nome (ex.: João)">
+    <input type="text" id="convContato" placeholder="WhatsApp com DDD ou e-mail" style="margin-top:8px">
+    <div class="acoes" style="justify-content:flex-start"><button class="prim" id="btnGerarConvite">Gerar convite</button></div>
+    <div id="convGerado"></div>
+    <div id="listaConvites" style="margin-top:14px"></div>
+    <div class="acoes"><button id="btnFecharConvites">Fechar</button></div>
+  </div>
+</div>
+<style>
+  .convite { border-top:1px solid #e6dfd3; padding:10px 0; font-size:13px; }
+  .convite .lk { font-family:ui-monospace,monospace; font-size:11.5px; word-break:break-all; color:var(--suave); margin:4px 0; }
+  .convite .bts { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
+  .convite .bts a, .convite .bts button { font-size:12px; padding:5px 10px; border:1.5px solid var(--preto); border-radius:999px; background:#fff; color:var(--preto); text-decoration:none; cursor:pointer; }
+  .convite .bts a.wa { background:var(--laranja); color:#fff; border-color:var(--laranja); }
+  .convite .sit { font-family:ui-monospace,monospace; font-size:10.5px; text-transform:uppercase; letter-spacing:.08em; }
+  .convite .sit.aguardando { color:var(--laranja); } .convite .sit.usado { color:#2c7a3f; } .convite .sit.vencido { color:var(--suave); }
+</style>
 <main>
 <aside id="aside">
   <h3>Filtros salvos</h3>
@@ -308,6 +331,7 @@ async function iniciar() {
   eu = await api("/api/eu");
   if (!eu.admin) { $("btnImportar").hidden = true; $("btnColetar").hidden = true; }
   $("btnSair").title = `Sair (${eu.email})`;
+  if (eu.admin) { $("btnConvites").hidden = false; $("btnConvites").onclick = abrirConvites; }
   $("btnSair").onclick = async () => { await api("/api/sair", {}); location.href = "/login"; };
   $("btnFiltros").onclick = () => $("aside").classList.add("aberto");
   $("btnFecharFiltros").onclick = () => $("aside").classList.remove("aberto");
@@ -427,6 +451,53 @@ async function notificar(novos, titulo, corpo) {
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
 iniciar();
+
+// ---- convites (só administrador): cada pessoa recebe o próprio código, enviado por WhatsApp ou e-mail
+const esc = t => String(t ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+function textoConvite(nome, link) {
+  return `Olá${nome ? " " + nome : ""}! Aqui está seu convite para o app de leilões de imóveis: ${link}\n` +
+         `Abra o link, crie sua conta e escolha as regiões que te interessam. O convite vale por 14 dias.`;
+}
+function botoesConvite(v, link) {
+  const contato = (v.contato || "").trim(), txt = textoConvite(v.nome, link);
+  let dig = contato.replace(/\D/g, "");
+  if (dig.length >= 10 && dig.length <= 11) dig = "55" + dig;
+  const wa = !contato.includes("@") && dig.length >= 12 ? `https://wa.me/${dig}?text=${encodeURIComponent(txt)}`
+                                                         : `https://wa.me/?text=${encodeURIComponent(txt)}`;
+  const mail = `mailto:${contato.includes("@") ? encodeURIComponent(contato) : ""}?subject=${encodeURIComponent("Seu convite para o app de leilões")}&body=${encodeURIComponent(txt)}`;
+  return `<div class="bts"><a class="wa" href="${wa}" target="_blank" rel="noopener">Enviar no WhatsApp</a>` +
+         `<a href="${mail}">Enviar por e-mail</a><button data-copiar="${esc(link)}">Copiar link</button>` +
+         (v.situacao === "aguardando" ? `<button data-cancelar="${esc(v.codigo)}">Cancelar</button>` : "") + `</div>`;
+}
+async function abrirConvites() {
+  $("modalConvites").hidden = false;
+  const r = await api("/api/convites");
+  const data = t => new Date(t * 1000).toLocaleDateString("pt-BR");
+  $("listaConvites").innerHTML = r.convites.length ? r.convites.map(v => {
+    const link = `${r.base}/login?convite=${v.codigo}`;
+    return `<div class="convite"><b>${esc(v.nome) || "Sem nome"}</b> ${esc(v.contato)} · <span class="sit ${v.situacao}">${v.situacao}</span>` +
+      (v.situacao === "usado" ? ` <span style="color:var(--suave)">por ${esc(v.usado_email)} em ${data(v.usado_em)}</span>` :
+       ` <span style="color:var(--suave)">criado em ${data(v.criado_em)}</span>`) +
+      (v.situacao === "aguardando" ? `<div class="lk">${esc(link)}</div>` + botoesConvite(v, link) : "") + `</div>`;
+  }).join("") : `<p>Nenhum convite ainda.</p>`;
+}
+$("btnFecharConvites").onclick = () => { $("modalConvites").hidden = true; $("convGerado").innerHTML = ""; };
+$("btnGerarConvite").onclick = async () => {
+  const nome = $("convNome").value.trim(), contato = $("convContato").value.trim();
+  const r = await api("/api/convites", {nome, contato});
+  if (r.erro) { alert(r.erro); return; }
+  $("convGerado").innerHTML = `<div class="convite"><b>Convite pronto${nome ? " para " + esc(nome) : ""}.</b> Agora é só enviar:` +
+    `<div class="lk">${esc(r.link)}</div>` + botoesConvite({nome, contato, codigo: r.codigo, situacao: "aguardando"}, r.link) + `</div>`;
+  $("convNome").value = ""; $("convContato").value = "";
+  const g = $("convGerado").innerHTML; await abrirConvites(); $("convGerado").innerHTML = g;
+};
+$("modalConvites").addEventListener("click", async e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.copiar) { await navigator.clipboard.writeText(b.dataset.copiar); b.textContent = "Copiado!"; }
+  if (b.dataset.cancelar && confirm("Cancelar este convite?")) {
+    await api("/api/convites/" + encodeURIComponent(b.dataset.cancelar), undefined, "DELETE"); abrirConvites();
+  }
+});
 </script>
 </body>
 </html>

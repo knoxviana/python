@@ -133,6 +133,9 @@ class TestesContas(unittest.TestCase):
             with self.assertRaises(self.contas.ErroConta):
                 self.contas.cadastrar(self.c, "b@teste.com", "B", "curta", "familia2026")
             self.contas.cadastrar(self.c, "b@teste.com", "B", "senha-forte", "familia2026")
+            # depois do administrador, o código mestre não abre mais contas
+            with self.assertRaises(self.contas.ErroConta):
+                self.contas.cadastrar(self.c, "c@teste.com", "C", "senha-forte", "familia2026")
         finally:
             os.environ.pop("CODIGO_CONVITE")
         with self.assertRaises(self.contas.ErroConta):
@@ -143,6 +146,25 @@ class TestesContas(unittest.TestCase):
         self.assertIsNone(self.contas.usuario_da_sessao(self.c, token))
         senha = self.c.execute("SELECT senha FROM usuarios").fetchone()[0]
         self.assertNotIn("senha-forte", senha)
+
+    def test_convite_individual(self):
+        admin = self.contas.cadastrar(self.c, "adm@teste.com", "Adm", "senha-forte", "")
+        codigo = self.contas.criar_convite(self.c, admin, "João", "48 99999-0000")
+        self.assertEqual(self.contas.listar_convites(self.c)[0]["situacao"], "aguardando")
+        uid = self.contas.cadastrar(self.c, "joao@teste.com", "João", "senha-forte", codigo)
+        self.assertFalse(self.c.execute("SELECT admin FROM usuarios WHERE id=?", (uid,)).fetchone()[0])
+        v = self.contas.listar_convites(self.c)[0]
+        self.assertEqual((v["situacao"], v["usado_email"]), ("usado", "joao@teste.com"))
+        with self.assertRaises(self.contas.ErroConta):  # uso único
+            self.contas.cadastrar(self.c, "outro@teste.com", "O", "senha-forte", codigo)
+        vencido = self.contas.criar_convite(self.c, admin)
+        self.c.execute("UPDATE convites SET expira=0 WHERE codigo=?", (vencido,))
+        with self.assertRaises(self.contas.ErroConta):
+            self.contas.cadastrar(self.c, "outro@teste.com", "O", "senha-forte", vencido)
+        cancelado = self.contas.criar_convite(self.c, admin)
+        self.contas.cancelar_convite(self.c, cancelado)
+        with self.assertRaises(self.contas.ErroConta):
+            self.contas.cadastrar(self.c, "outro@teste.com", "O", "senha-forte", cancelado)
 
 
 class TestesServidor(unittest.TestCase):
@@ -197,8 +219,8 @@ class TestesServidor(unittest.TestCase):
             dados = corpo_r
         return r.status, dados, r.headers
 
-    def cadastrar(self, email):
-        st, d, h = self.pedir("/api/cadastrar", {"email": email, "nome": "X", "senha": "senha-forte", "convite": "convite-teste"})
+    def cadastrar(self, email, convite="convite-teste"):
+        st, d, h = self.pedir("/api/cadastrar", {"email": email, "nome": "X", "senha": "senha-forte", "convite": convite})
         self.assertEqual(st, 200, d)
         return h["Set-Cookie"].split(";")[0]
 
@@ -214,7 +236,15 @@ class TestesServidor(unittest.TestCase):
         self.assertEqual(self.pedir("/api/entrar", {"email": "a", "senha": "b"}, x_app=False)[0], 403)
 
         ck_a = self.cadastrar("ana@t.com")
-        ck_b = self.cadastrar("bia@t.com")
+        # depois do administrador, só com convite individual (gerado por ele)
+        self.assertEqual(self.pedir("/api/cadastrar", {"email": "bia@t.com", "senha": "senha-forte", "convite": "convite-teste"})[0], 400)
+        st, conv, _ = self.pedir("/api/convites", {"nome": "Bia", "contato": "bia@t.com"}, cookie=ck_a)
+        self.assertEqual(st, 200)
+        self.assertTrue(conv["link"].endswith("/login?convite=" + conv["codigo"]))
+        ck_b = self.cadastrar("bia@t.com", conv["codigo"])
+        self.assertEqual(self.pedir("/api/convites", cookie=ck_b)[0], 403)  # só o admin vê e cria convites
+        self.assertEqual(self.pedir("/api/convites", {"nome": "x"}, cookie=ck_b)[0], 403)
+        self.assertEqual(self.pedir("/api/convites", cookie=ck_a)[1]["convites"][0]["situacao"], "usado")
         self.assertEqual(self.pedir("/", cookie=ck_a)[0], 200)
         eu = self.pedir("/api/eu", cookie=ck_a)[1]
         self.assertTrue(eu["admin"])  # primeira conta

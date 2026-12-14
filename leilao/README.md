@@ -44,10 +44,12 @@ no celular, mesmo com o app fechado. Rodando só no seu computador, chega enquan
 ## Contas e convites
 
 - Cada pessoa entra com e-mail e senha e tem seus próprios filtros e alertas.
-- A **primeira conta criada é a do administrador** (só ele vê "Atualizar dados" e "Importar lista da Caixa").
-- Para convidar alguém: defina `CODIGO_CONVITE` no servidor e mande o link
-  `https://SEU-ENDERECO/login?convite=CODIGO` (o código já vem preenchido).
-- Sem `CODIGO_CONVITE` definido, só a primeira conta pode ser criada.
+- A **primeira conta criada é a do administrador**, com o código mestre `CODIGO_CONVITE` do servidor.
+  Na VPS ele fica em /opt/leiloes/segredos/app.env. Depois disso, o código mestre não abre mais contas.
+- Para convidar alguém, o administrador toca em **Convites**, põe o nome e o WhatsApp ou e-mail e toca em
+  "Gerar convite". Depois envia pelo botão "Enviar no WhatsApp" ou "Enviar por e-mail" (a mensagem já vai pronta com o link).
+- Cada convite é de uma pessoa só: vale uma vez, por 14 dias, e pode ser cancelado enquanto não for usado.
+- Quando entrar o pagamento, o link de pagamento vai gerar o convite sozinho (`contas.criar_convite`).
 
 ## Publicar na VPS (igual ao vigia)
 
