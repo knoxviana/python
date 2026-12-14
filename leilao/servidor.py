@@ -37,7 +37,9 @@ def criar(c):
             return f"{'https' if self._https() else 'http'}://{host}"
 
         def _ip(self):
-            return (self.headers.get("X-Forwarded-For") or self.client_address[0]).split(",")[0].strip()
+            # o último valor do X-Forwarded-For é o que o Caddy anexou (o IP real); os primeiros o cliente pode forjar
+            xff = self.headers.get("X-Forwarded-For")
+            return xff.split(",")[-1].strip() if xff else self.client_address[0]
 
         def _token(self):
             ck = SimpleCookie(self.headers.get("Cookie") or "")
@@ -53,6 +55,10 @@ def criar(c):
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "same-origin")
             self.send_header("X-Frame-Options", "DENY")
+            # fotos dos imóveis vêm dos sites dos bancos e leiloeiras (https); o resto só do próprio app
+            self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data: https:; "
+                             "style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; "
+                             "frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
             for k, v in extras:
                 self.send_header(k, v)
             self.end_headers()

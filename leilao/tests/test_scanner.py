@@ -274,6 +274,21 @@ class TestesServidor(unittest.TestCase):
         self.assertEqual(st, 200, d)
         return h["Set-Cookie"].split(";")[0]
 
+    def test_limite_de_login_nao_se_dribla_com_x_forwarded_for(self):
+        import json
+        import urllib.error
+        import urllib.request
+        codigos = []
+        for n in range(12):
+            req = urllib.request.Request(self.url + "/api/entrar", data=json.dumps({"email": "x@t.com", "senha": "errada"}).encode(),
+                                         headers={"Content-Type": "application/json", "X-App": "1",
+                                                  "X-Forwarded-For": f"10.0.0.{n}, 203.0.113.9"}, method="POST")
+            try:
+                codigos.append(urllib.request.urlopen(req).status)
+            except urllib.error.HTTPError as e:
+                codigos.append(e.code)
+        self.assertEqual(codigos[-1], 429)  # o IP que conta é o último (o que o proxy anexou)
+
     def test_fluxo_completo(self):
         # sem login: página redireciona, API recusa
         self.assertEqual(self.pedir("/")[0], 302)
@@ -282,6 +297,8 @@ class TestesServidor(unittest.TestCase):
         # convite errado
         st, d, _ = self.pedir("/api/cadastrar", {"email": "z@t.com", "senha": "senha-forte", "convite": "x"})
         self.assertEqual(st, 400)
+        # cabeçalho de segurança
+        self.assertIn("frame-ancestors 'none'", self.pedir("/login")[2]["Content-Security-Policy"])
         # pedido sem o cabeçalho de proteção é recusado
         self.assertEqual(self.pedir("/api/entrar", {"email": "a", "senha": "b"}, x_app=False)[0], 403)
 
