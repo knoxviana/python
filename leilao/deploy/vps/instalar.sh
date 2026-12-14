@@ -16,6 +16,10 @@ if [ ! -f /opt/leiloes/segredos/app.env ]; then
   umask 077
   printf 'CODIGO_CONVITE=%s\nCONTATO_PUSH=mailto:contato@zillon.com.br\n' "$(head -c 9 /dev/urandom | od -An -tx1 | tr -d ' \n')" > /opt/leiloes/segredos/app.env
 fi
+# o Caddy roda no Docker: a rede dele (172.18.0.0/16) precisa alcançar a porta do app (sem isto, 502)
+if command -v ufw >/dev/null 2>&1 && ufw status | grep -q "Status: active"; then
+  ufw allow from 172.18.0.0/16 to any port 8796 proto tcp >/dev/null
+fi
 cp "$P/leiloes-app.service" /etc/systemd/system/leiloes-app.service
 systemctl daemon-reload
 systemctl enable -q leiloes-app

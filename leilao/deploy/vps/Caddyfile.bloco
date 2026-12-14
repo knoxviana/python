@@ -1,5 +1,5 @@
 # App de leiloes. Servico leiloes-app no host (systemd, /opt/leiloes), ouvindo em 172.18.0.1:8796.
-# Troque DOMINIO pelo endereco: leiloes.SEU-IP-COM-TRACOS.sslip.io (funciona na hora)
+# Troque DOMINIO pelo endereco: leiloes.zillon.com.br (registro A na Hostinger)
 # ou leiloes.zillon.com.br depois de criar o registro A na Hostinger.
 DOMINIO {
     encode zstd gzip

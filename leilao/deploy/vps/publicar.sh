@@ -11,6 +11,8 @@ mkdir -p "$TMP/leiloes-pacote"
 tar -cf - --exclude=dados --exclude=tests --exclude=__pycache__ --exclude=.env --exclude='*.png' leilao | tar -xf - -C "$TMP/leiloes-pacote"
 cp leilao/static/*.png "$TMP/leiloes-pacote/leilao/static/"
 cp leilao/deploy/vps/instalar.sh leilao/deploy/vps/leiloes-app.service "$TMP/leiloes-pacote/"
+# no Windows o git pode trazer os .sh com CRLF, que quebra o sh da VPS
+sed -i 's/\r$//' "$TMP/leiloes-pacote/instalar.sh" "$TMP/leiloes-pacote/leiloes-app.service"
 tar -C "$TMP" -czf "$TMP/pacote.tgz" leiloes-pacote
 ssh -i "$CHAVE" -o BatchMode=yes "$VPS" "rm -rf /tmp/leiloes-pacote && tar -xzf - -C /tmp" < "$TMP/pacote.tgz"
 ssh -i "$CHAVE" -o BatchMode=yes "$VPS" "sh /tmp/leiloes-pacote/instalar.sh"
