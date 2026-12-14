@@ -2,9 +2,9 @@
 # Se a Caixa recusar o download automático, só registra no log e para: não tenta contornar.
 #
 # Uso:   $env:LEILOES_VPS = "root@IP-DA-VPS"; powershell -ExecutionPolicy Bypass -File baixar-caixa.ps1
-# Estados: edite $Ufs abaixo (ou passe -Ufs SC,RJ,SP).
+# Estados: todos por padrão (ou passe -Ufs SC,RJ,SP).
 param(
-    [string[]]$Ufs = @("SC", "RJ"),
+    [string[]]$Ufs = @("AC","AL","AM","AP","BA","CE","DF","ES","GO","MA","MG","MS","MT","PA","PB","PE","PI","PR","RJ","RN","RO","RR","RS","SC","SE","SP","TO"),
     [string]$Vps = $env:LEILOES_VPS,
     [string]$Chave = "$HOME\.ssh\aura_vps_ed25519"
 )
@@ -20,6 +20,7 @@ if (-not $Vps) { Log "ERRO: defina a variável LEILOES_VPS (ex.: root@IP)"; exit
 
 $baixados = @()
 foreach ($uf in $Ufs) {
+    if ($baixados.Count -or $uf -ne $Ufs[0]) { Start-Sleep -Seconds 5 }  # sem pressa: um download por vez
     $arq = Join-Path $pasta "Lista_imoveis_$uf.csv"
     $url = "https://venda-imoveis.caixa.gov.br/listaweb/Lista_imoveis_$uf.csv"
     try {
