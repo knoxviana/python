@@ -156,3 +156,18 @@ def agendar_diario(c, horas=24):
                 em_segundo_plano(c)
             time.sleep(3600)
     threading.Thread(target=laco, daemon=True).start()
+
+
+def importar_caixa(c, conteudo) -> dict:
+    """Importa uma planilha da Caixa (bytes do CSV). Levanta ValueError se não for a lista da Caixa."""
+    itens = caixa.ler_lista(conteudo)
+    ufs = sorted({i["uf"] for i in itens})
+    inicio = time.time()
+    # primeira planilha de um estado não dispara alerta (tudo seria "novo")
+    ja_tinha = c.execute(f"SELECT 1 FROM imoveis WHERE fonte='caixa' AND uf IN ({','.join('?' * len(ufs))}) LIMIT 1",
+                         ufs).fetchone() if ufs else None
+    for uf in ufs:
+        banco.salvar_lista(c, "caixa", uf, [i for i in itens if i["uf"] == uf])
+    novos = banco.gerar_alertas(c, inicio) if ja_tinha else {}
+    push.avisar_novos(c, novos)
+    return {"importados": len(itens), "ufs": ufs, "novos_alertas": sum(len(v) for v in novos.values())}

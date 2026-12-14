@@ -170,3 +170,13 @@ e clique em **Importar lista da Caixa** no painel. Também funciona colocar o ar
 python -m unittest leilao.tests.test_scanner
 ```
 O arquivo `tests/fixtures/Lista_imoveis_EXEMPLO.csv` é fictício, só para teste.
+
+## Caixa automática pelo PC (opcional)
+
+A VPS não consegue baixar a lista da Caixa (o site recusa servidores). `deploy/pc/baixar-caixa.ps1` roda num PC Windows que fica ligado:
+baixa as planilhas do jeito normal e manda para a VPS, que importa com `python -m leilao importar arquivos.csv`.
+Se a Caixa recusar também o download automático do PC, o script só registra no log e para; aí continua valendo o botão do painel.
+
+    $env:LEILOES_VPS = "root@IP-DA-VPS"
+    powershell -ExecutionPolicy Bypass -File leilao\deploy\pc\baixar-caixa.ps1     # teste
+    powershell -ExecutionPolicy Bypass -File leilao\deploy\pc\agendar-caixa.ps1    # todo dia 07:10

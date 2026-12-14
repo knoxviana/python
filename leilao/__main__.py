@@ -3,6 +3,7 @@
   python -m leilao --servidor      modo servidor (hospedagem): sem abrir navegador, escuta em HOST:PORT
   python -m leilao coletar         só baixa/atualiza os dados
   python -m leilao coletar SC RJ   só esses estados (Caixa)
+  python -m leilao importar A.csv [B.csv ...]   importa planilhas da Caixa baixadas
   python -m leilao ativar [URL]    link de administrador de uso único (30 minutos)
 """
 import os
@@ -21,6 +22,16 @@ def main():
         print(f"{base}/ativar?t={contas.criar_ativacao(c)}")
         print("Vale uma vez só, por 30 minutos. Sem conta ainda: abre a criação da conta de administrador.")
         return
+    if a and a[0] == "importar":
+        erro = 0
+        for arq in a[1:]:
+            try:
+                r = coleta.importar_caixa(c, open(arq, "rb").read())
+                print(f"{arq}: {r['importados']} imóveis ({', '.join(r['ufs'])}), {r['novos_alertas']} alertas novos")
+            except (OSError, ValueError) as e:
+                print(f"{arq}: ERRO {e}")
+                erro = 1
+        sys.exit(erro)
     if a and a[0] == "coletar":
         coleta.coletar(c, ufs=[u.upper() for u in a[1:]] or None)
         return

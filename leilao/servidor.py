@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote
 
-from . import banco, caixa, coleta, contas, push
+from . import banco, coleta, contas, push
 from .regioes import REGIOES, TIPOS, UFS
 
 ESTATICO = Path(__file__).parent / "static"
@@ -229,20 +229,9 @@ def criar(c):
                     return self._json({"erro": "só o administrador pode fazer isso"}, 403)
                 if p == "/api/importar":
                     try:
-                        itens = caixa.ler_lista(self._bruto())
+                        return self._json(coleta.importar_caixa(c, self._bruto()))
                     except ValueError as e:
                         return self._json({"erro": str(e)}, 400)
-                    ufs = sorted({i["uf"] for i in itens})
-                    inicio = time.time()
-                    # primeira planilha de um estado não dispara alerta (tudo seria "novo")
-                    ja_tinha = c.execute(f"SELECT 1 FROM imoveis WHERE fonte='caixa' AND uf IN ({','.join('?' * len(ufs))}) LIMIT 1",
-                                         ufs).fetchone() if ufs else None
-                    for uf in ufs:
-                        banco.salvar_lista(c, "caixa", uf, [i for i in itens if i["uf"] == uf])
-                    novos = banco.gerar_alertas(c, inicio) if ja_tinha else {}
-                    push.avisar_novos(c, novos)
-                    return self._json({"importados": len(itens), "ufs": ufs,
-                                       "novos_alertas": sum(len(v) for v in novos.values())})
                 if p == "/api/coletar":
                     return self._json({"iniciou": coleta.em_segundo_plano(c)})
                 if p.startswith("/api/clientes/"):
