@@ -46,6 +46,9 @@ no celular, mesmo com o app fechado. Rodando só no seu computador, chega enquan
 - Cada pessoa entra com e-mail e senha e tem seus próprios filtros e alertas.
 - A **primeira conta criada é a do administrador**, com o código mestre `CODIGO_CONVITE` do servidor.
   Na VPS ele fica em /opt/leiloes/segredos/app.env. Depois disso, o código mestre não abre mais contas.
+- **Link de administrador de uso único** (vale 30 minutos): a publicação mostra um no final, e dá para gerar outro na VPS com
+  `cd /opt/leiloes/app && DADOS_DIR=/opt/leiloes/dados /opt/leiloes/venv/bin/python -m leilao ativar https://leiloes.zillon.com.br`.
+  Sem conta ainda, ele abre a criação da conta do administrador; depois, entra direto como administrador (serve se esquecer a senha).
 - Para convidar alguém, o administrador toca em **Convites**, põe o nome e o WhatsApp ou e-mail e toca em
   "Gerar convite". Depois envia pelo botão "Enviar no WhatsApp" ou "Enviar por e-mail" (a mensagem já vai pronta com o link).
 - Cada convite é de uma pessoa só: vale uma vez, por 14 dias, e pode ser cancelado enquanto não for usado.

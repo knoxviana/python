@@ -147,6 +147,28 @@ class TestesContas(unittest.TestCase):
         senha = self.c.execute("SELECT senha FROM usuarios").fetchone()[0]
         self.assertNotIn("senha-forte", senha)
 
+    def test_link_de_administrador(self):
+        import os
+        os.environ["CODIGO_CONVITE"] = "mestre"
+        try:
+            t = self.contas.criar_ativacao(self.c)
+            self.assertEqual(self.contas.usar_ativacao(self.c, t), ("cadastrar", None))  # sem conta: abre o cadastro
+            uid = self.contas.cadastrar(self.c, "adm@teste.com", "Adm", "senha-forte", t)  # o link vale como código
+        finally:
+            os.environ.pop("CODIGO_CONVITE")
+        self.assertTrue(self.c.execute("SELECT admin FROM usuarios WHERE id=?", (uid,)).fetchone()[0])
+        with self.assertRaises(self.contas.ErroConta):  # já usado
+            self.contas.usar_ativacao(self.c, t)
+        t2 = self.contas.criar_ativacao(self.c)
+        acao, sessao = self.contas.usar_ativacao(self.c, t2)  # com conta: entra direto como administrador
+        self.assertEqual((acao, self.contas.usuario_da_sessao(self.c, sessao)["email"]), ("entrar", "adm@teste.com"))
+        with self.assertRaises(self.contas.ErroConta):
+            self.contas.usar_ativacao(self.c, t2)
+        t3 = self.contas.criar_ativacao(self.c)
+        self.c.execute("UPDATE ativacoes SET expira=0")
+        with self.assertRaises(self.contas.ErroConta):  # vencido
+            self.contas.usar_ativacao(self.c, t3)
+
     def test_convite_individual(self):
         admin = self.contas.cadastrar(self.c, "adm@teste.com", "Adm", "senha-forte", "")
         codigo = self.contas.criar_convite(self.c, admin, "João", "48 99999-0000")
@@ -271,6 +293,13 @@ class TestesServidor(unittest.TestCase):
             st, _, _ = self.pedir("/api/push/inscrever", {"endpoint": "https://push.exemplo.invalido/abc",
                                                           "keys": {"p256dh": "x", "auth": "y"}}, cookie=ck_b)
             self.assertEqual(st, 200)
+        # link de administrador de uso único: entra como admin; na segunda vez, recusa
+        from leilao import contas
+        t = contas.criar_ativacao(self.c)
+        st, _, h = self.pedir(f"/ativar?t={t}")
+        self.assertEqual((st, h["Location"]), (302, "/"))
+        self.assertTrue(self.pedir("/api/eu", cookie=h["Set-Cookie"].split(";")[0])[1]["admin"])
+        self.assertEqual(self.pedir(f"/ativar?t={t}")[0], 400)
         # sair invalida a sessão
         self.pedir("/api/sair", {}, cookie=ck_b)
         self.assertEqual(self.pedir("/api/meta", cookie=ck_b)[0], 401)

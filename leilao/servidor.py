@@ -96,8 +96,26 @@ def criar(c):
             with banco.TRAVA:
                 self._delete()
 
+        def _ativar(self):
+            """Link de administrador de uso único, gerado na VPS com: python -m leilao ativar."""
+            from urllib.parse import parse_qs, quote, urlsplit
+            token = (parse_qs(urlsplit(self.path).query).get("t") or [""])[0]
+            ip = self._ip()
+            if not limitador.permitido(ip):
+                return self._enviar(429, "Muitas tentativas. Tente de novo em 15 minutos.".encode(), "text/plain; charset=utf-8")
+            try:
+                acao, sessao = contas.usar_ativacao(c, token)
+            except contas.ErroConta as e:
+                limitador.registrar(ip)
+                return self._enviar(400, str(e).encode(), "text/plain; charset=utf-8")
+            if acao == "cadastrar":
+                return self._enviar(302, b"", "text/plain", [("Location", "/login?convite=" + quote(token))])
+            return self._enviar(302, b"", "text/plain", [("Location", "/"), self._cookie(sessao, contas.DURACAO_SESSAO)])
+
         def _get(self):
             p = self.path.split("?")[0]
+            if p == "/ativar":
+                return self._ativar()
             if p in PUBLICOS:
                 return self._arquivo("login.html" if p == "/login" else p.lstrip("/"))
             u = self._usuario()

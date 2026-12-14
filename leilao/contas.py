@@ -14,8 +14,10 @@ CREATE TABLE IF NOT EXISTS sessoes (token_hash TEXT PRIMARY KEY, usuario_id INTE
 CREATE TABLE IF NOT EXISTS push (endpoint TEXT PRIMARY KEY, usuario_id INTEGER, dados TEXT, criado_em REAL);
 CREATE TABLE IF NOT EXISTS convites (codigo TEXT PRIMARY KEY, nome TEXT, contato TEXT, criado_por INTEGER,
   criado_em REAL, expira REAL, usado_por INTEGER, usado_em REAL);
+CREATE TABLE IF NOT EXISTS ativacoes (token_hash TEXT PRIMARY KEY, criado_em REAL, expira REAL, usado_em REAL);
 """
 VALIDADE_CONVITE = 14 * 86400  # 14 dias
+VALIDADE_ATIVACAO = 30 * 60  # 30 minutos
 
 
 def preparar(c):
@@ -52,8 +54,10 @@ def cadastrar(c, email: str, nome: str, senha: str, convite: str) -> int:
     primeiro = not c.execute("SELECT 1 FROM usuarios").fetchone()
     convite = convite.strip()
     individual = None
+    ativacao = None
     if primeiro:
-        if mestre and not hmac.compare_digest(convite.encode(), mestre.encode()):
+        ativacao = _ativacao_valida(c, convite)
+        if mestre and not ativacao and not hmac.compare_digest(convite.encode(), mestre.encode()):
             raise ErroConta("Código de convite inválido.")
     else:
         individual = c.execute("SELECT codigo, usado_por, expira FROM convites WHERE codigo=?", (convite,)).fetchone()
@@ -74,8 +78,44 @@ def cadastrar(c, email: str, nome: str, senha: str, convite: str) -> int:
                     (email, nome.strip()[:80], _hash_senha(senha), int(primeiro), time.time()))
     if individual:
         c.execute("UPDATE convites SET usado_por=?, usado_em=? WHERE codigo=?", (cur.lastrowid, time.time(), convite))
+    if ativacao:
+        c.execute("UPDATE ativacoes SET usado_em=? WHERE token_hash=?", (time.time(), ativacao))
     c.commit()
     return cur.lastrowid
+
+
+def criar_ativacao(c) -> str:
+    """Link de administrador de uso único (vale VALIDADE_ATIVACAO). Gerado na VPS: python -m leilao ativar."""
+    token = secrets.token_urlsafe(24)
+    agora = time.time()
+    c.execute("INSERT INTO ativacoes VALUES (?,?,?,NULL)", (_token_hash(token), agora, agora + VALIDADE_ATIVACAO))
+    c.commit()
+    return token
+
+
+def _ativacao_valida(c, token: str) -> str | None:
+    if not token:
+        return None
+    h = _token_hash(token)
+    ok = c.execute("SELECT 1 FROM ativacoes WHERE token_hash=? AND usado_em IS NULL AND expira > ?",
+                   (h, time.time())).fetchone()
+    return h if ok else None
+
+
+def usar_ativacao(c, token: str) -> tuple[str, str | None]:
+    """Sem nenhuma conta: devolve ("cadastrar", None) e o token segue valendo para criar a conta do administrador.
+    Com conta: gasta o token e devolve ("entrar", token de sessão do administrador). Inválido: ErroConta."""
+    h = _ativacao_valida(c, token)
+    if not h:
+        raise ErroConta("Este link de administrador já foi usado ou venceu. Gere outro na VPS.")
+    admin = c.execute("SELECT id FROM usuarios WHERE admin=1 ORDER BY id LIMIT 1").fetchone()
+    if not admin:
+        return "cadastrar", None
+    c.execute("UPDATE ativacoes SET usado_em=? WHERE token_hash=?", (time.time(), h))
+    sessao = secrets.token_urlsafe(32)
+    c.execute("INSERT INTO sessoes VALUES (?,?,?)", (_token_hash(sessao), admin["id"], time.time() + DURACAO_SESSAO))
+    c.commit()
+    return "entrar", sessao
 
 
 def criar_convite(c, admin_id: int, nome: str = "", contato: str = "") -> str:

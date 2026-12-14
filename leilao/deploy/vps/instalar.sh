@@ -29,4 +29,6 @@ for i in 1 2 3 4 5 6 7 8 9 10; do
   sleep 2
 done
 curl -fsS -o /dev/null http://172.18.0.1:8796/login && echo "leiloes-app no ar (172.18.0.1:8796)" || { journalctl -u leiloes-app -n 30 --no-pager; exit 1; }
-echo "Codigo de convite: $(sed -n 's/^CODIGO_CONVITE=//p' /opt/leiloes/segredos/app.env)"
+echo "Link de administrador (uso unico, 30 minutos):"
+cd /opt/leiloes/app && DADOS_DIR=/opt/leiloes/dados /opt/leiloes/venv/bin/python -m leilao ativar "${URL_PUBLICA:-https://leiloes.zillon.com.br}" | head -1
+echo "Para gerar outro depois: cd /opt/leiloes/app && DADOS_DIR=/opt/leiloes/dados /opt/leiloes/venv/bin/python -m leilao ativar https://leiloes.zillon.com.br"
