@@ -52,6 +52,11 @@ no celular, mesmo com o app fechado. Rodando só no seu computador, chega enquan
 - Para convidar alguém, o administrador toca em **Convites**, põe o nome e o WhatsApp ou e-mail e toca em
   "Gerar convite". Depois envia pelo botão "Enviar no WhatsApp" ou "Enviar por e-mail" (a mensagem já vai pronta com o link).
 - Cada convite é de uma pessoa só: vale uma vez, por 14 dias, e pode ser cancelado enquanto não for usado.
+- **Clientes** (mesmo botão, só o administrador): para cada cliente, pagamento (pendente, pago ou isento), "pago até",
+  telefone e observação. Ao marcar "pago" sem data, o "pago até" fica em 1 mês. Pagamento com "pago até" no passado aparece
+  como **vencido**, mas o acesso continua: o corte é manual, em "Bloquear acesso".
+- **Bloquear acesso** tira a pessoa do app na hora (derruba as sessões abertas), impede novo login e corta os alertas.
+  "Desbloquear" devolve tudo como estava. O administrador não pode ser bloqueado.
 - Quando entrar o pagamento, o link de pagamento vai gerar o convite sozinho (`contas.criar_convite`).
 
 ## Publicar na VPS (igual ao vigia)

@@ -118,7 +118,7 @@
   <input type="file" id="arqCaixa" accept=".csv" hidden>
   <button id="btnImportar" class="sec" title="Planilha baixada do site da Caixa">Importar lista da Caixa</button>
   <button id="btnColetar">Atualizar dados</button>
-  <button id="btnConvites" class="sec" title="Convidar pessoas" hidden>Convites</button>
+  <button id="btnConvites" class="sec" title="Clientes, pagamentos e convites" hidden>Clientes</button>
   <button id="btnSair" class="sec" title="Sair">Sair</button>
 </header>
 <div class="painel-alertas" id="painelAlertas" hidden>
@@ -138,7 +138,10 @@
 </div>
 <div class="modal" id="modalConvites" hidden>
   <div class="caixa" style="width:min(520px, calc(100vw - 32px)); max-height:88vh; overflow:auto">
-    <h4>Convites</h4>
+    <h4>Clientes</h4>
+    <p id="resumoClientes"></p>
+    <div id="listaClientes"></div>
+    <h4 style="font-size:18px; margin-top:20px">Convidar alguém</h4>
     <p>Cada convite é de uma pessoa só: vale uma vez, por 14 dias.</p>
     <input type="text" id="convNome" placeholder="Nome (ex.: João)">
     <input type="text" id="convContato" placeholder="WhatsApp com DDD ou e-mail" style="margin-top:8px">
@@ -155,6 +158,17 @@
   .convite .bts a, .convite .bts button { font-size:12px; padding:5px 10px; border:1.5px solid var(--preto); border-radius:999px; background:#fff; color:var(--preto); text-decoration:none; cursor:pointer; }
   .convite .bts a.wa { background:var(--laranja); color:#fff; border-color:var(--laranja); }
   .convite .sit { font-family:ui-monospace,monospace; font-size:10.5px; text-transform:uppercase; letter-spacing:.08em; }
+  .cliente { border-top:1px solid #e6dfd3; padding:8px 0; font-size:13px; }
+  .cliente summary { cursor:pointer; list-style:none; display:flex; gap:8px; align-items:baseline; flex-wrap:wrap; }
+  .cliente summary::-webkit-details-marker { display:none; }
+  .cliente .em { color:var(--suave); font-size:12px; }
+  .cliente .selo { font-family:ui-monospace,monospace; font-size:10px; text-transform:uppercase; letter-spacing:.08em; padding:2px 7px; border-radius:999px; border:1px solid currentColor; }
+  .selo.pago { color:#2c7a3f; } .selo.pendente, .selo.vencido { color:var(--laranja); } .selo.isento { color:var(--suave); }
+  .selo.bloqueado { color:#fff; background:var(--preto); border-color:var(--preto); }
+  .cliente .form { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px; }
+  .cliente .form label { font-size:11px; color:var(--suave); display:flex; flex-direction:column; gap:3px; }
+  .cliente .form .inteira { grid-column:1 / -1; }
+  .cliente .info { color:var(--suave); font-size:12px; margin-top:6px; }
   .convite .sit.aguardando { color:var(--laranja); } .convite .sit.usado { color:#2c7a3f; } .convite .sit.vencido { color:var(--suave); }
 </style>
 <main>
@@ -469,17 +483,49 @@ function botoesConvite(v, link) {
          `<a href="${mail}">Enviar por e-mail</a><button data-copiar="${esc(link)}">Copiar link</button>` +
          (v.situacao === "aguardando" ? `<button data-cancelar="${esc(v.codigo)}">Cancelar</button>` : "") + `</div>`;
 }
+function seloCliente(u) {
+  if (u.bloqueado) return `<span class="selo bloqueado">bloqueado</span>`;
+  if (u.vencido) return `<span class="selo vencido">vencido em ${dataBR(u.pago_ate)}</span>`;
+  if (u.pagamento === "pago") return `<span class="selo pago">pago${u.pago_ate ? " até " + dataBR(u.pago_ate) : ""}</span>`;
+  return `<span class="selo ${u.pagamento}">${u.pagamento}</span>`;
+}
+function linhaCliente(u) {
+  const desde = new Date(u.criado_em * 1000).toLocaleDateString("pt-BR");
+  const info = `<div class="info">${u.telefone ? esc(u.telefone) + " · " : ""}${u.alertas} alerta(s) · ${u.aparelhos} aparelho(s) com notificação · desde ${desde}</div>`;
+  const cab = `<summary><b>${esc(u.nome) || esc(u.email)}</b><span class="em">${esc(u.email)}</span>${u.admin ? '<span class="selo isento">administrador</span>' : seloCliente(u)}</summary>`;
+  if (u.admin) return `<details class="cliente">${cab}${info}</details>`;
+  let dig = (u.telefone || "").replace(/\D/g, ""); if (dig.length >= 10 && dig.length <= 11) dig = "55" + dig;
+  const cobrar = dig.length >= 12 ? `<a class="wa" target="_blank" rel="noopener" href="https://wa.me/${dig}?text=${encodeURIComponent(`Olá${u.nome ? " " + u.nome : ""}! Passando para lembrar da mensalidade do app de leilões.`)}">WhatsApp</a>` : "";
+  return `<details class="cliente" data-id="${u.id}">${cab}${info}
+    <div class="form">
+      <label>Pagamento<select data-campo="pagamento">${["pendente","pago","isento"].map(o => `<option ${o === u.pagamento ? "selected" : ""}>${o}</option>`).join("")}</select></label>
+      <label>Pago até<input type="date" data-campo="pago_ate" value="${esc(u.pago_ate || "")}"></label>
+      <label>Telefone<input type="text" data-campo="telefone" value="${esc(u.telefone || "")}"></label>
+      <label class="inteira">Observação<input type="text" data-campo="obs" value="${esc(u.obs || "")}" placeholder="Ex.: pagou por Pix, lote da live"></label>
+    </div>
+    <div class="convite" style="border:0; padding:6px 0 0"><div class="bts">
+      <button data-salvar="${u.id}">Salvar</button>
+      <button data-bloquear="${u.id}" data-valor="${u.bloqueado ? 0 : 1}">${u.bloqueado ? "Desbloquear" : "Bloquear acesso"}</button>${cobrar}
+    </div></div></details>`;
+}
 async function abrirConvites() {
   $("modalConvites").hidden = false;
-  const r = await api("/api/convites");
+  const abertos = [...document.querySelectorAll(".cliente[open]")].map(d => d.dataset.id);
+  const [r, cli] = await Promise.all([api("/api/convites"), api("/api/clientes")]);
+  const cl = cli.filter(u => !u.admin);
+  const n = f => cl.filter(f).length;
+  $("resumoClientes").textContent = `${cl.length} cliente(s) · ${n(u => u.pagamento === "pago" && !u.vencido)} pago(s) · ` +
+    `${n(u => u.pagamento === "pendente" || u.vencido)} pendente(s) ou vencido(s) · ${n(u => u.bloqueado)} bloqueado(s)`;
+  $("listaClientes").innerHTML = cli.map(linhaCliente).join("");
+  abertos.forEach(id => { const d = document.querySelector(`.cliente[data-id="${id}"]`); if (d) d.open = true; });
   const data = t => new Date(t * 1000).toLocaleDateString("pt-BR");
-  $("listaConvites").innerHTML = r.convites.length ? r.convites.map(v => {
+  const pendentes = r.convites.filter(v => v.situacao !== "usado");
+  $("listaConvites").innerHTML = pendentes.length ? pendentes.map(v => {
     const link = `${r.base}/login?convite=${v.codigo}`;
     return `<div class="convite"><b>${esc(v.nome) || "Sem nome"}</b> ${esc(v.contato)} · <span class="sit ${v.situacao}">${v.situacao}</span>` +
-      (v.situacao === "usado" ? ` <span style="color:var(--suave)">por ${esc(v.usado_email)} em ${data(v.usado_em)}</span>` :
-       ` <span style="color:var(--suave)">criado em ${data(v.criado_em)}</span>`) +
+      ` <span style="color:var(--suave)">criado em ${data(v.criado_em)}</span>` +
       (v.situacao === "aguardando" ? `<div class="lk">${esc(link)}</div>` + botoesConvite(v, link) : "") + `</div>`;
-  }).join("") : `<p>Nenhum convite ainda.</p>`;
+  }).join("") : "";
 }
 $("btnFecharConvites").onclick = () => { $("modalConvites").hidden = true; $("convGerado").innerHTML = ""; };
 $("btnGerarConvite").onclick = async () => {
@@ -494,6 +540,21 @@ $("btnGerarConvite").onclick = async () => {
 $("modalConvites").addEventListener("click", async e => {
   const b = e.target.closest("button"); if (!b) return;
   if (b.dataset.copiar) { await navigator.clipboard.writeText(b.dataset.copiar); b.textContent = "Copiado!"; }
+  if (b.dataset.salvar) {
+    const d = b.closest(".cliente"), corpo = {};
+    d.querySelectorAll("[data-campo]").forEach(i => corpo[i.dataset.campo] = i.value);
+    if (corpo.pagamento === "pago" && !corpo.pago_ate) {
+      const t = new Date(); t.setMonth(t.getMonth() + 1); corpo.pago_ate = t.toISOString().slice(0, 10);  // padrão: 1 mês
+    }
+    const r = await api("/api/clientes/" + b.dataset.salvar, corpo);
+    if (r.erro) alert(r.erro); else abrirConvites();
+  }
+  if (b.dataset.bloquear) {
+    const bloquear = b.dataset.valor === "1";
+    if (bloquear && !confirm("Bloquear o acesso? A pessoa sai do app na hora e para de receber alertas.")) return;
+    const r = await api("/api/clientes/" + b.dataset.bloquear, {bloqueado: bloquear});
+    if (r.erro) alert(r.erro); else abrirConvites();
+  }
   if (b.dataset.cancelar && confirm("Cancelar este convite?")) {
     await api("/api/convites/" + encodeURIComponent(b.dataset.cancelar), undefined, "DELETE"); abrirConvites();
   }

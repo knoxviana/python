@@ -225,7 +225,9 @@ def gerar_alertas(c, desde: float) -> dict[int, list[dict]]:
     """Para cada filtro com alerta ligado, registra os imóveis que entraram a partir de `desde`.
     Devolve {usuario_id: [{"filtro": nome, **imovel}, ...]} só com os alertas criados agora."""
     novos: dict[int, list[dict]] = {}
-    for r in c.execute("SELECT id, usuario_id, nome, json FROM filtros WHERE alertar=1 AND usuario_id IS NOT NULL").fetchall():
+    # quem está bloqueado não recebe alerta
+    for r in c.execute("""SELECT id, usuario_id, nome, json FROM filtros WHERE alertar=1 AND usuario_id IN
+                          (SELECT id FROM usuarios WHERE COALESCE(bloqueado, 0) = 0)""").fetchall():
         f = dict(json.loads(r["json"]), _desde=desde)
         for i in buscar(c, f, limite=500)["itens"]:
             cur = c.execute("INSERT OR IGNORE INTO alertas VALUES (?,?,?,?,0)", (r["id"], r["usuario_id"], i["id"], time.time()))

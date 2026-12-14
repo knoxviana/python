@@ -169,6 +169,34 @@ class TestesContas(unittest.TestCase):
         with self.assertRaises(self.contas.ErroConta):  # vencido
             self.contas.usar_ativacao(self.c, t3)
 
+    def test_pagamento_e_bloqueio(self):
+        admin = self.contas.cadastrar(self.c, "adm@teste.com", "Adm", "senha-forte", "")
+        uid = self.contas.cadastrar(self.c, "cli@teste.com", "Cli", "senha-forte",
+                                    self.contas.criar_convite(self.c, admin, "Cli", "(48) 99999-0000"))
+        cli = {u["email"]: u for u in self.contas.listar_clientes(self.c)}
+        self.assertEqual((cli["adm@teste.com"]["pagamento"], cli["cli@teste.com"]["pagamento"]), ("isento", "pendente"))
+        self.assertEqual(cli["cli@teste.com"]["telefone"], "(48) 99999-0000")  # veio do convite
+        self.contas.atualizar_cliente(self.c, uid, {"pagamento": "pago", "pago_ate": "2000-01-31", "obs": "Pix"})
+        u = {u["email"]: u for u in self.contas.listar_clientes(self.c)}["cli@teste.com"]
+        self.assertEqual((u["pagamento"], u["obs"], u["vencido"]), ("pago", "Pix", True))
+        for ruim in ({"pagamento": "talvez"}, {"pago_ate": "31/01/2000"}):
+            with self.assertRaises(self.contas.ErroConta):
+                self.contas.atualizar_cliente(self.c, uid, ruim)
+        # bloquear: derruba a sessão aberta, impede novo login e corta os alertas
+        banco.preparar_usuario(self.c, uid)
+        sessao = self.contas.entrar(self.c, "cli@teste.com", "senha-forte")
+        self.contas.atualizar_cliente(self.c, uid, {"bloqueado": True})
+        self.assertIsNone(self.contas.usuario_da_sessao(self.c, sessao))
+        with self.assertRaises(self.contas.ErroConta):
+            self.contas.entrar(self.c, "cli@teste.com", "senha-forte")
+        usuarios_com_filtro_alerta = {r[0] for r in self.c.execute(
+            "SELECT usuario_id FROM filtros WHERE alertar=1 AND usuario_id IN (SELECT id FROM usuarios WHERE bloqueado=0)")}
+        self.assertNotIn(uid, usuarios_com_filtro_alerta)
+        with self.assertRaises(self.contas.ErroConta):  # o administrador não pode ser bloqueado
+            self.contas.atualizar_cliente(self.c, admin, {"bloqueado": True})
+        self.contas.atualizar_cliente(self.c, uid, {"bloqueado": False})
+        self.assertTrue(self.contas.entrar(self.c, "cli@teste.com", "senha-forte"))
+
     def test_convite_individual(self):
         admin = self.contas.cadastrar(self.c, "adm@teste.com", "Adm", "senha-forte", "")
         codigo = self.contas.criar_convite(self.c, admin, "João", "48 99999-0000")
@@ -267,6 +295,11 @@ class TestesServidor(unittest.TestCase):
         self.assertEqual(self.pedir("/api/convites", cookie=ck_b)[0], 403)  # só o admin vê e cria convites
         self.assertEqual(self.pedir("/api/convites", {"nome": "x"}, cookie=ck_b)[0], 403)
         self.assertEqual(self.pedir("/api/convites", cookie=ck_a)[1]["convites"][0]["situacao"], "usado")
+        # clientes: só o administrador vê e muda
+        self.assertEqual(self.pedir("/api/clientes", cookie=ck_b)[0], 403)
+        bia = next(x for x in self.pedir("/api/clientes", cookie=ck_a)[1] if x["email"] == "bia@t.com")
+        self.assertEqual(self.pedir(f"/api/clientes/{bia['id']}", {"pagamento": "pago"}, cookie=ck_b)[0], 403)
+        self.assertEqual(self.pedir(f"/api/clientes/{bia['id']}", {"pagamento": "pago", "pago_ate": "2099-01-01"}, cookie=ck_a)[0], 200)
         self.assertEqual(self.pedir("/", cookie=ck_a)[0], 200)
         eu = self.pedir("/api/eu", cookie=ck_a)[1]
         self.assertTrue(eu["admin"])  # primeira conta

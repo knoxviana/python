@@ -141,6 +141,10 @@ def criar(c):
                 if not u["admin"]:
                     return self._json({"erro": "só o administrador pode fazer isso"}, 403)
                 return self._json({"convites": contas.listar_convites(c), "base": self._base()})
+            if p == "/api/clientes":
+                if not u["admin"]:
+                    return self._json({"erro": "só o administrador pode fazer isso"}, 403)
+                return self._json(contas.listar_clientes(c))
             if p == "/api/status":
                 return self._json(coleta.ESTADO)
             self._json({"erro": "não encontrado"}, 404)
@@ -228,6 +232,12 @@ def criar(c):
                                        "novos_alertas": sum(len(v) for v in novos.values())})
                 if p == "/api/coletar":
                     return self._json({"iniciou": coleta.em_segundo_plano(c)})
+                if p.startswith("/api/clientes/"):
+                    try:
+                        contas.atualizar_cliente(c, int(p.rsplit("/", 1)[1]), self._corpo())
+                    except contas.ErroConta as e:
+                        return self._json({"erro": str(e)}, 400)
+                    return self._json({"ok": True})
                 if p == "/api/convites":
                     d = self._corpo()
                     codigo = contas.criar_convite(c, u["id"], d.get("nome") or "", d.get("contato") or "")

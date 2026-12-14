@@ -20,8 +20,19 @@ VALIDADE_CONVITE = 14 * 86400  # 14 dias
 VALIDADE_ATIVACAO = 30 * 60  # 30 minutos
 
 
+PAGAMENTOS = ("pendente", "pago", "isento")
+
+
 def preparar(c):
     c.executescript(ESQUEMA)
+    cols = {r[1] for r in c.execute("PRAGMA table_info(usuarios)")}
+    novas = {"pagamento": "TEXT DEFAULT 'pendente'", "pago_ate": "TEXT", "bloqueado": "INTEGER DEFAULT 0",
+             "telefone": "TEXT", "obs": "TEXT"}
+    for col, tipo in novas.items():
+        if col not in cols:
+            c.execute(f"ALTER TABLE usuarios ADD COLUMN {col} {tipo}")
+    if "pagamento" not in cols:  # contas que já existiam: o administrador não paga
+        c.execute("UPDATE usuarios SET pagamento='isento' WHERE admin=1")
     c.commit()
 
 
@@ -74,8 +85,13 @@ def cadastrar(c, email: str, nome: str, senha: str, convite: str) -> int:
         raise ErroConta("A senha precisa ter pelo menos 8 caracteres.")
     if c.execute("SELECT 1 FROM usuarios WHERE email=?", (email,)).fetchone():
         raise ErroConta("Já existe uma conta com este e-mail.")
-    cur = c.execute("INSERT INTO usuarios (email, nome, senha, admin, criado_em) VALUES (?,?,?,?,?)",
-                    (email, nome.strip()[:80], _hash_senha(senha), int(primeiro), time.time()))
+    telefone = None
+    if individual:
+        contato = c.execute("SELECT contato FROM convites WHERE codigo=?", (convite,)).fetchone()[0] or ""
+        telefone = contato if contato and "@" not in contato else None
+    cur = c.execute("INSERT INTO usuarios (email, nome, senha, admin, criado_em, pagamento, telefone) VALUES (?,?,?,?,?,?,?)",
+                    (email, nome.strip()[:80], _hash_senha(senha), int(primeiro), time.time(),
+                     "isento" if primeiro else "pendente", telefone))
     if individual:
         c.execute("UPDATE convites SET usado_por=?, usado_em=? WHERE codigo=?", (cur.lastrowid, time.time(), convite))
     if ativacao:
@@ -118,6 +134,50 @@ def usar_ativacao(c, token: str) -> tuple[str, str | None]:
     return "entrar", sessao
 
 
+def listar_clientes(c) -> list[dict]:
+    hoje = time.strftime("%Y-%m-%d")
+    lista = []
+    for r in c.execute("""SELECT u.id, u.email, u.nome, u.admin, u.criado_em, u.pagamento, u.pago_ate, u.bloqueado,
+                                 u.telefone, u.obs,
+                                 (SELECT COUNT(*) FROM filtros f WHERE f.usuario_id = u.id AND f.alertar = 1) AS alertas,
+                                 (SELECT COUNT(*) FROM push p WHERE p.usuario_id = u.id) AS aparelhos
+                          FROM usuarios u ORDER BY u.admin DESC, u.criado_em DESC"""):
+        d = dict(r)
+        d["vencido"] = d["pagamento"] == "pago" and bool(d["pago_ate"]) and d["pago_ate"] < hoje
+        lista.append(d)
+    return lista
+
+
+def atualizar_cliente(c, usuario_id: int, dados: dict):
+    """Pagamento (pendente/pago/isento), pago até (AAAA-MM-DD), telefone, observação e bloqueio.
+    Bloquear derruba as sessões abertas na hora. O administrador não pode ser bloqueado."""
+    u = c.execute("SELECT admin FROM usuarios WHERE id=?", (usuario_id,)).fetchone()
+    if not u:
+        raise ErroConta("Cliente não encontrado.")
+    campos = {}
+    if "pagamento" in dados:
+        if dados["pagamento"] not in PAGAMENTOS:
+            raise ErroConta("Situação de pagamento inválida.")
+        campos["pagamento"] = dados["pagamento"]
+    if "pago_ate" in dados:
+        v = (dados["pago_ate"] or "").strip()
+        if v and not (len(v) == 10 and v[4] == "-" and v[7] == "-" and v.replace("-", "").isdigit()):
+            raise ErroConta("Data inválida.")
+        campos["pago_ate"] = v or None
+    for k, limite in (("telefone", 40), ("obs", 500)):
+        if k in dados:
+            campos[k] = (dados[k] or "").strip()[:limite] or None
+    if "bloqueado" in dados:
+        if dados["bloqueado"] and u["admin"]:
+            raise ErroConta("O administrador não pode ser bloqueado.")
+        campos["bloqueado"] = int(bool(dados["bloqueado"]))
+    if campos:
+        c.execute(f"UPDATE usuarios SET {', '.join(f'{k}=?' for k in campos)} WHERE id=?", [*campos.values(), usuario_id])
+        if campos.get("bloqueado"):
+            c.execute("DELETE FROM sessoes WHERE usuario_id=?", (usuario_id,))
+        c.commit()
+
+
 def criar_convite(c, admin_id: int, nome: str = "", contato: str = "") -> str:
     """Convite individual (uso único, vale VALIDADE_CONVITE). Depois o link de pagamento vai chamar isto sozinho."""
     codigo = secrets.token_urlsafe(9)
@@ -145,9 +205,11 @@ def cancelar_convite(c, codigo: str):
 
 
 def entrar(c, email: str, senha: str) -> str:
-    u = c.execute("SELECT id, senha FROM usuarios WHERE email=?", (email.strip().lower(),)).fetchone()
+    u = c.execute("SELECT id, senha, bloqueado FROM usuarios WHERE email=?", (email.strip().lower(),)).fetchone()
     if not u or not _confere(senha, u["senha"]):
         raise ErroConta("E-mail ou senha incorretos.")
+    if u["bloqueado"]:
+        raise ErroConta("Seu acesso está bloqueado. Fale com o administrador.")
     token = secrets.token_urlsafe(32)
     c.execute("INSERT INTO sessoes VALUES (?,?,?)", (_token_hash(token), u["id"], time.time() + DURACAO_SESSAO))
     c.execute("DELETE FROM sessoes WHERE expira < ?", (time.time(),))
@@ -159,7 +221,8 @@ def usuario_da_sessao(c, token: str | None):
     if not token:
         return None
     return c.execute("""SELECT u.id, u.email, u.nome, u.admin FROM sessoes s JOIN usuarios u ON u.id = s.usuario_id
-                        WHERE s.token_hash=? AND s.expira > ?""", (_token_hash(token), time.time())).fetchone()
+                        WHERE s.token_hash=? AND s.expira > ? AND COALESCE(u.bloqueado, 0) = 0""",
+                     (_token_hash(token), time.time())).fetchone()
 
 
 def sair(c, token: str | None):
