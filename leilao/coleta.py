@@ -45,15 +45,24 @@ def coletar(c, ufs=None, detalhes="regioes", max_detalhes=300, pausa=1.0):
                         e = "a Caixa bloqueou o download automático; baixe a planilha no site e use 'Importar lista da Caixa'"
                     ESTADO["erros"].append(f"Caixa {uf}: {e}")
                     _log(f"Caixa {uf}: ERRO {e}")
-            # 2) Bradesco (Vitrine: todos os leiloeiros parceiros)
+            # 2) Bradesco: a Vitrine traz todos os leiloeiros parceiros. Se ela recusar (bloqueia IP de servidor),
+            #    os do Bradesco no Portal Zuk entram no lugar (só desativam os próprios lotes)
             try:
                 itens = bradesco.baixar_lista(log=_log)
                 with banco.TRAVA:
                     banco.salvar_lista(c, "bradesco", None, itens)
                 _log(f"Bradesco: {len(itens)} imóveis")
             except Exception as e:  # noqa: BLE001
-                ESTADO["erros"].append(f"Bradesco: {e}")
-                _log(f"Bradesco: ERRO {e}")
+                _log(f"Bradesco (Vitrine): ERRO {e}; tentando os do Bradesco no Portal Zuk")
+                try:
+                    itens = zuk.baixar_lista("bradesco", log=_log)
+                    with banco.TRAVA:
+                        banco.salvar_lista(c, "bradesco", None, itens, prefixo="zuk-")
+                    _log(f"Bradesco (Portal Zuk): {len(itens)} imóveis")
+                    ESTADO["erros"].append(f"Bradesco: a Vitrine recusou ({e}); vieram só os {len(itens)} imóveis do Bradesco no Portal Zuk")
+                except Exception as e2:  # noqa: BLE001
+                    ESTADO["erros"].append(f"Bradesco: {e}; Portal Zuk: {e2}")
+                    _log(f"Bradesco (Portal Zuk): ERRO {e2}")
             # 3) Itaú: cada leiloeira traz uma parte (não se repetem); cada uma só desativa os próprios lotes
             for nome, modulo, prefixo in ITAU:
                 try:
@@ -98,7 +107,13 @@ def _detalhe_itau(url):
 ANALISADORES = {
     "caixa": lambda url: caixa.analisar_detalhe(caixa.baixar(url, timeout=30)),
     "itau": _detalhe_itau,
+    # da Vitrine a análise já vem na lista; só os do Bradesco no Portal Zuk precisam abrir a página
+    "bradesco": lambda url: zuk.analisar_detalhe(mega.baixar(url))[:2],
 }
+
+
+def _precisa_detalhe(i):
+    return i["fonte"] != "bradesco" or "portalzuk.com.br" in (i["link"] or "")
 
 
 def analisar_detalhes(c, todos=False, maximo=300, pausa=1.0):
@@ -111,7 +126,7 @@ def analisar_detalhes(c, todos=False, maximo=300, pausa=1.0):
         for f in filtros:
             f = dict(f, **sem_risco, todo_brasil=todos or f.get("todo_brasil", False))
             for i in banco.buscar(c, f, limite=100000)["itens"]:
-                if i["link"] and (not i["detalhe_em"] or time.time() - i["detalhe_em"] > 7 * 86400):
+                if i["link"] and _precisa_detalhe(i) and (not i["detalhe_em"] or time.time() - i["detalhe_em"] > 7 * 86400):
                     alvo[i["id"]] = i
     alvo = list(alvo.values())[:maximo]
     for n, i in enumerate(alvo, 1):

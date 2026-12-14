@@ -16,7 +16,7 @@ from .mega import REGRAS_COMITENTE, baixar
 from .texto import html_para_texto, numero_br
 
 BASE = "https://www.portalzuk.com.br/leilao-de-imoveis/v/{vendedor}"
-VENDEDORES = {"itau": ("banco-itau", "Itaú")}
+VENDEDORES = {"itau": ("banco-itau", "Itaú"), "bradesco": ("banco-bradesco", "Bradesco")}
 TIPOS = {"apartamento": "Apartamento", "casa": "Casa", "terreno": "Terreno", "comercial": "Comercial",
          "galpao": "Comercial", "sala": "Comercial", "loja": "Comercial", "predio": "Comercial"}
 
@@ -119,7 +119,7 @@ def baixar_lista(comitente="itau", pausa=1.0, log=print) -> list[dict]:
     for n, url in enumerate(leiloes, 1):
         time.sleep(pausa)
         itens += ler_cards(baixar(url), comitente)
-        log(f"Itaú (Portal Zuk): leilão {n}/{len(leiloes)}")
+        log(f"{VENDEDORES[comitente][1]} (Portal Zuk): leilão {n}/{len(leiloes)}")
     vistos, unicos = set(), []
     for i in itens:
         if i["numero"] not in vistos:

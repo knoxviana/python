@@ -533,3 +533,21 @@ class TestesGeo(unittest.TestCase):
                                                  dict(base, numero="3", uf="RJ", cidade="Rio de Janeiro")])
         novos = banco.gerar_alertas(c, inicio)
         self.assertEqual([i["numero"] for i in novos[uid]], ["2"])  # só o novo dentro do raio
+
+
+class TestesReservaBradesco(unittest.TestCase):
+    def test_vitrine_recusa_e_entra_o_zuk(self):
+        import urllib.error
+        from unittest import mock
+        from leilao import bradesco, coleta, zuk
+        c = banco.conectar(Path(tempfile.mkdtemp()) / "b.db")
+
+        def recusa(*a, **k):
+            raise urllib.error.HTTPError("x", 403, "Forbidden", {}, None)
+        lote = {"numero": "zuk-1", "uf": "SC", "cidade": "Joinville", "preco": 1.0, "tipo": "Casa",
+                "link": "https://www.portalzuk.com.br/imovel/sc/joinville/x/1-1"}
+        with mock.patch.object(bradesco, "baixar_lista", recusa), mock.patch.object(zuk, "baixar_lista", lambda *a, **k: [lote]), \
+             mock.patch.object(coleta, "ITAU", []), mock.patch.object(coleta, "UFS", []):
+            coleta.coletar(c, ufs=[], detalhes="nenhum")
+        self.assertEqual([r[0] for r in c.execute("SELECT id FROM imoveis WHERE ativo=1")], ["bradesco:zuk-1"])
+        self.assertTrue(any("Portal Zuk" in e for e in coleta.ESTADO["erros"]))

@@ -138,6 +138,9 @@ def criar(c):
                     "regioes": {k: v["nome"] for k, v in REGIOES.items()}, "ufs": UFS, "tipos": TIPOS,
                     "total": c.execute("SELECT COUNT(*) FROM imoveis WHERE ativo=1").fetchone()[0],
                     "ultima_coleta": c.execute("SELECT MAX(em) FROM coletas").fetchone()[0],
+                    # quando cada banco trouxe imóveis pela última vez (Caixa: última planilha importada)
+                    "atualizacao": {r[0]: r[1] for r in c.execute(
+                        "SELECT fonte, MAX(em) FROM coletas WHERE total > 0 GROUP BY fonte")},
                     "agora": time.time(), "push": push.iniciar()})
             if p == "/api/filtros":
                 return self._json(banco.listar_filtros(c, u["id"]))
@@ -231,7 +234,9 @@ def criar(c):
                         return self._json({"erro": str(e)}, 400)
                     ufs = sorted({i["uf"] for i in itens})
                     inicio = time.time()
-                    ja_tinha = c.execute("SELECT 1 FROM imoveis WHERE fonte='caixa' LIMIT 1").fetchone()
+                    # primeira planilha de um estado não dispara alerta (tudo seria "novo")
+                    ja_tinha = c.execute(f"SELECT 1 FROM imoveis WHERE fonte='caixa' AND uf IN ({','.join('?' * len(ufs))}) LIMIT 1",
+                                         ufs).fetchone() if ufs else None
                     for uf in ufs:
                         banco.salvar_lista(c, "caixa", uf, [i for i in itens if i["uf"] == uf])
                     novos = banco.gerar_alertas(c, inicio) if ja_tinha else {}

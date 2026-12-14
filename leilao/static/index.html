@@ -39,6 +39,12 @@
   .ufs { display:grid; grid-template-columns:repeat(6,1fr); gap:2px 4px; font:12px var(--mono); }
   details summary { cursor:pointer; color:var(--laranja); margin:6px 0; font-weight:600; }
   section { padding:22px 28px; }
+  .aviso-caixa { display:flex; align-items:center; gap:10px; flex-wrap:wrap; background:var(--preto); color:#fff; padding:10px 18px; font-size:13px; }
+  .aviso-caixa[hidden] { display:none; }
+  .aviso-caixa span { flex:1 1 260px; }
+  .aviso-caixa a { color:var(--laranja); font-weight:700; }
+  .aviso-caixa button { background:var(--laranja); color:#fff; border:0; border-radius:999px; padding:6px 12px; font-weight:700; cursor:pointer; }
+  small.idade { color:var(--suave); font-size:11px; } small.idade.velho { color:var(--laranja); }
   .locbar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:10px; }
   .perto { border:1.5px solid var(--preto); background:#fff; border-radius:999px; padding:7px 14px; font-weight:700; cursor:pointer; }
   .perto.ativo { background:var(--laranja); border-color:var(--laranja); color:#fff; }
@@ -145,7 +151,7 @@
   <h1>Scanner de <span>Leilões</span></h1>
   <span class="info" id="info"></span>
   <button id="btnSino" class="sino" title="Alertas">🔔<span class="num" id="numAlertas"></span></button>
-  <input type="file" id="arqCaixa" accept=".csv" hidden>
+  <input type="file" id="arqCaixa" accept=".csv" multiple hidden>
   <button id="btnImportar" class="sec" title="Planilha baixada do site da Caixa">Importar lista da Caixa</button>
   <button id="btnColetar">Atualizar dados</button>
   <button id="btnConvites" class="sec" title="Clientes, pagamentos e convites" hidden>Clientes</button>
@@ -227,6 +233,9 @@
   .cliente .info { color:var(--suave); font-size:12px; margin-top:6px; }
   .convite .sit.aguardando { color:var(--laranja); } .convite .sit.usado { color:#2c7a3f; } .convite .sit.vencido { color:var(--suave); }
 </style>
+<div class="aviso-caixa" id="avisoCaixa" hidden><span></span>
+  <a href="https://venda-imoveis.caixa.gov.br/sistema/download-lista.asp" target="_blank" rel="noopener">Abrir site da Caixa</a>
+  <button id="btnImportar2">Importar planilhas</button></div>
 <main>
 <aside id="aside">
   <h3>Filtros salvos</h3>
@@ -464,6 +473,27 @@ async function carregarSalvos(selecionar) {
   if (alvo) { $("salvos").value = alvo.nome; aplicarFiltro(alvo.filtro); }
 }
 
+function idade(t) {
+  if (!t) return null;
+  const d = Math.floor((Date.now() / 1000 - t) / 86400);
+  return d < 1 ? "hoje" : d === 1 ? "ontem" : `há ${d} dias`;
+}
+function mostrarIdadeFontes() {
+  if (!meta) return;
+  const at = meta.atualizacao || {};
+  document.querySelectorAll(".idade[data-fonte]").forEach(el => {
+    const i = idade(at[el.dataset.fonte]);
+    el.textContent = i ? `· atualizado ${i}` : "· sem dados";
+    el.classList.toggle("velho", !at[el.dataset.fonte] || Date.now() / 1000 - at[el.dataset.fonte] > 7 * 86400);
+  });
+  // aviso para o administrador: a Caixa só entra pela planilha importada à mão
+  const caixa = at.caixa, velha = !caixa || Date.now() / 1000 - caixa > 7 * 86400;
+  $("avisoCaixa").hidden = !(eu && eu.admin && velha);
+  $("avisoCaixa").querySelector("span").textContent = caixa
+    ? `A lista da Caixa foi importada ${idade(caixa)}. Baixe as planilhas novas no site da Caixa e importe.`
+    : "Ainda não há imóveis da Caixa: o site bloqueia o download automático. Baixe as planilhas no site da Caixa e importe.";
+}
+
 async function atualizarInfo() {
   meta = await api("/api/meta");
   agora = meta.agora;
@@ -472,6 +502,7 @@ async function atualizarInfo() {
   $("info").textContent = st.rodando ? st.mensagem : `${meta.total.toLocaleString("pt-BR")} imóveis na base · atualizado: ${quando}`;
   $("btnColetar").disabled = st.rodando;
   ultimoStatus = st;
+  mostrarIdadeFontes();
   return st.rodando;
 }
 
@@ -487,7 +518,8 @@ async function iniciar() {
   await atualizarInfo();
   $("regioes").innerHTML = Object.entries(meta.regioes).map(([k,n]) => `<label class="ck"><input type="checkbox" value="${k}"> ${n}</label>`).join("");
   $("ufs").innerHTML = meta.ufs.map(u => `<label class="ck"><input type="checkbox" value="${u}">${u}</label>`).join("");
-  $("fontes").innerHTML = FONTES.map(([k,n]) => `<label class="ck"><input type="checkbox" value="${k}" checked> ${n}</label>`).join("");
+  $("fontes").innerHTML = FONTES.map(([k,n]) => `<label class="ck"><input type="checkbox" value="${k}" checked> ${n} <small class="idade" data-fonte="${k}"></small></label>`).join("");
+  mostrarIdadeFontes();
   $("tipos").innerHTML = meta.tipos.map(t => `<label class="ck"><input type="checkbox" value="${t}" checked> ${t}</label>`).join("");
   await carregarSalvos();
   ligarPerto(); ligarMeusAlertas();
@@ -525,11 +557,17 @@ async function iniciar() {
     await carregarSalvos(); buscar();
   };
   $("btnMais").onclick = () => buscar(true);
-  $("btnImportar").onclick = () => $("arqCaixa").click();
+  $("btnImportar").onclick = $("btnImportar2").onclick = () => $("arqCaixa").click();
   $("arqCaixa").onchange = async () => {
-    const arq = $("arqCaixa").files[0]; if (!arq) return;
-    const r = await (await fetch("/api/importar", {method:"POST", headers:{"X-App":"1"}, body: await arq.arrayBuffer()})).json();
-    alert(r.erro ? "Não consegui ler o arquivo: " + r.erro : `${r.importados} imóveis da Caixa importados (${r.ufs.join(", ")}).`);
+    const arquivos = [...$("arqCaixa").files]; if (!arquivos.length) return;
+    let total = 0, ufs = [], erros = [];
+    for (const [n, arq] of arquivos.entries()) {  // pode escolher várias planilhas (um estado cada) de uma vez
+      $("info").textContent = `Importando planilha ${n + 1} de ${arquivos.length}: ${arq.name}…`;
+      const r = await (await fetch("/api/importar", {method:"POST", headers:{"X-App":"1"}, body: await arq.arrayBuffer()})).json();
+      if (r.erro) erros.push(`${arq.name}: ${r.erro}`); else { total += r.importados; ufs.push(...r.ufs); }
+    }
+    alert(`${total.toLocaleString("pt-BR")} imóveis da Caixa importados` + (ufs.length ? ` (${[...new Set(ufs)].sort().join(", ")}).` : ".") +
+          (erros.length ? "\n\nNão consegui ler:\n" + erros.join("\n") : ""));
     $("arqCaixa").value = ""; await atualizarInfo(); buscar(); carregarAlertas();
   };
   $("btnColetar").onclick = async () => {
