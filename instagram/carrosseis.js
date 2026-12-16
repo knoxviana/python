@@ -81,6 +81,21 @@ const mapa = `<svg viewBox="0 0 820 560" style="width:820px;display:block">
 const foto = (n) => 'data:image/jpeg;base64,' + fs.readFileSync(path.join(__dirname, 'fotos', n + '.jpg')).toString('base64');
 const fcard = (n, w, h, extra = '', leg = '') => `<div class="card" style="${extra};width:${w + 44}px;padding:22px 22px 0"><div style="width:${w}px;height:${h}px;background:url(${foto(n)}) center/cover;border-radius:6px"></div>${leg ? `<div class="leg mono">${leg}</div>` : '<div style="height:22px"></div>'}</div>`;
 const posts = {
+  foto_vista: [
+    `<div class="s car">${cab()}
+      <div style="position:absolute;left:72px;right:72px;top:180px">
+        <div class="tagbox">Ambiente</div>
+        <div class="bebas" style="margin-top:28px;font-size:136px">Luz natural.<br/><span class="ac">Vista aberta.</span></div>
+      </div>
+      ${fcard('sala_mesa', 540, 560, 'left:72px;top:560px;transform:rotate(-2.5deg);color:#21160F;box-shadow:16px 16px 0 #21160F', '<span>Pagani · Palhoça</span><span style="color:#A9622F">Mobiliada</span>')}
+      <div class="selo" style="left:700px;top:560px;transform:rotate(5deg);color:#21160F;font-size:20px">Ar-condicionado ✓</div>
+      <div style="position:absolute;left:700px;right:60px;top:680px">
+        <p class="txt" style="font-size:30px;opacity:.95;line-height:1.4">Um consultório que acalma antes da primeira palavra.</p>
+        <div class="mono" style="margin-top:40px;font-size:20px;line-height:1.7;opacity:.9">→ Mobiliada<br/>→ Climatizada<br/>→ Segurança 24h</div>
+        <div style="margin-top:44px"><span class="pilula" style="font-size:28px;padding:22px 34px;white-space:nowrap">Ver valores →</span></div>
+      </div>
+      ${rod('WhatsApp (48) 99979-2635')}</div>`,
+  ],
   tour: [
     `<div class="s esc">
       <div style="position:absolute;inset:0;background:url(${foto('sala_poltronas')}) center 40%/cover"></div>
@@ -146,6 +161,23 @@ const posts = {
       </div>
       ${fcard('sala_poltronas', 340, 500, 'right:56px;top:300px;transform:rotate(4deg)', '<span>Pagani</span><span class="ac">Disponível</span>')}
       ${rod()}</div>`,
+  ],
+  pronta_cafe: [
+    `<div class="s esc">${cab()}
+      <div style="position:absolute;left:72px;right:72px;top:190px">
+        <div class="tagbox">Pronta para trabalhar</div>
+        <div class="bebas" style="margin-top:34px;font-size:156px">Traga só você.<br/><span class="ac">O resto está<br/>pronto.</span></div>
+      </div>
+      <p class="txt" style="position:absolute;left:72px;top:745px;width:480px;font-size:32px;opacity:.95">Chegue, abra a porta e atenda no mesmo dia.</p>
+      <div style="position:absolute;right:72px;top:760px"><span class="pilula">Ver valores →</span></div>
+      <div class="card" style="left:72px;right:72px;top:900px;transform:rotate(-1.2deg);color:#21160F;padding:30px 36px 6px;background:#F6EFE5;box-shadow:14px 14px 0 #A9622F">
+        <div style="display:flex;justify-content:space-between;align-items:baseline"><div style="font-weight:800;font-size:38px;letter-spacing:-.03em">Sala completa.</div><div class="mono" style="font-size:20px;color:#A9622F">→ Já incluso</div></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;column-gap:30px;margin-top:6px">
+        ${['Toda mobiliada','Fechadura eletrônica','Ar-condicionado','Recepção, copa e Wi-Fi','Armário planejado','Segurança 24h'].map(t=>`<div class="check" style="font-size:27px;margin-top:14px"><div class="box ok" style="width:36px;height:36px;font-size:22px">✓</div><span>${t}</span></div>`).join('')}
+        </div>
+        <div class="leg mono" style="margin-top:12px"><span>Pagani · Palhoça</span><span style="color:#A9622F">Pronta hoje</span></div>
+      </div>
+      ${rod('WhatsApp (48) 99979-2635')}</div>`,
   ],
   pronta: [
     `<div class="s car">${cab()}
