@@ -33,27 +33,14 @@
   <p id="info"></p>
 </main>
 
+<script src="cripto.js"></script>
 <script>
-const ITERACOES = 600000;
 document.getElementById("data").textContent = new Date().toLocaleDateString("pt-BR");
 
-function deB64url(texto) {
-  const b = atob(texto.replace(/-/g, "+").replace(/_/g, "/"));
-  return Uint8Array.from(b, (c) => c.charCodeAt(0));
-}
-
-async function decifrar(pacote, senha) {
-  const tudo = deB64url(pacote);
-  const salt = tudo.slice(0, 16);
-  const iv = tudo.slice(16, 28);
-  const ct = tudo.slice(28);
-  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(senha), "PBKDF2", false, ["deriveKey"]);
-  const chave = await crypto.subtle.deriveKey(
-    { name: "PBKDF2", salt, iterations: ITERACOES, hash: "SHA-256" },
-    base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]
-  );
-  const claro = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, chave, ct);
-  return JSON.parse(new TextDecoder().decode(claro));
+async function decifrar(codigo, senha) {
+  const r = await Cripto.decifrar(codigo, senha);
+  if (r.latitude === undefined) return { t: r.horario };
+  return { a: r.latitude, o: r.longitude, p: r.precisao, t: r.horario };
 }
 
 function mostrar(d) {

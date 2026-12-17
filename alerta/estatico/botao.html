@@ -63,30 +63,9 @@
   <button id="sincronizar" type="button" aria-label="Sincronizar">&#8635;</button>
 </div>
 
+<script src="cripto.js"></script>
 <script>
 const CHAVE = "receitas.prefs";
-const ITERACOES = 600000;
-
-const b64url = (bytes) =>
-  btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-
-async function cifrar(dados, senha) {
-  const salt = crypto.getRandomValues(new Uint8Array(16));
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(senha), "PBKDF2", false, ["deriveKey"]);
-  const chave = await crypto.subtle.deriveKey(
-    { name: "PBKDF2", salt, iterations: ITERACOES, hash: "SHA-256" },
-    base, { name: "AES-GCM", length: 256 }, false, ["encrypt"]
-  );
-  const ct = new Uint8Array(await crypto.subtle.encrypt(
-    { name: "AES-GCM", iv }, chave, new TextEncoder().encode(JSON.stringify(dados))
-  ));
-  const tudo = new Uint8Array(salt.length + iv.length + ct.length);
-  tudo.set(salt, 0);
-  tudo.set(iv, salt.length);
-  tudo.set(ct, salt.length + iv.length);
-  return b64url(tudo);
-}
 
 function obterPosicao(opcoes) {
   return new Promise((ok, erro) => navigator.geolocation.getCurrentPosition(ok, erro, opcoes));
@@ -163,15 +142,12 @@ document.getElementById("sincronizar").addEventListener("click", async () => {
   status.textContent = "Sincronizando...";
   try {
     const pos = await localizar();
-    const dados = pos
-      ? {
-          a: +pos.coords.latitude.toFixed(6),
-          o: +pos.coords.longitude.toFixed(6),
-          p: Math.round(pos.coords.accuracy),
-          t: Date.now(),
-        }
-      : { t: Date.now() };
-    const pacote = await cifrar(dados, prefs.senha);
+    const pacote = await Cripto.cifrar(
+      pos
+        ? { latitude: pos.coords.latitude, longitude: pos.coords.longitude, precisao: pos.coords.accuracy }
+        : {},
+      prefs.senha
+    );
     const pagina = prefs.tipo === "foto" ? "foto.html" : "receita.html";
     const link = new URL(pagina, location.href).href + "#" + pacote;
     const texto = prefs.frase + " " + link;
