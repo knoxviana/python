@@ -82,6 +82,7 @@ const foto = (n) => 'data:image/jpeg;base64,' + fs.readFileSync(path.join(__dirn
 const fcard = (n, w, h, extra = '', leg = '') => `<div class="card" style="${extra};width:${w + 44}px;padding:22px 22px 0"><div style="width:${w}px;height:${h}px;background:url(${foto(n)}) center/cover;border-radius:6px"></div>${leg ? `<div class="leg mono">${leg}</div>` : '<div style="height:22px"></div>'}</div>`;
 const glow = `<div style="position:absolute;left:50%;bottom:-260px;width:1100px;height:900px;transform:translateX(-50%);background:radial-gradient(closest-side,rgba(231,160,92,.55),rgba(169,98,47,.18) 55%,transparent);filter:blur(10px)"></div>`;
 const natalBase = (pg, inner, extra = '') => `<div class="s esc" style="background:#1A110C">${extra}${cab(pg)}${inner}</div>`;
+const CHAMP = fs.readFileSync(path.join(__dirname,'champ.svg'),'utf8');
 const posts = {
   natal: [
     natalBase('1/4', `
@@ -112,14 +113,16 @@ const posts = {
       <div class="rodape mono" style="opacity:.6"><span>Espaço Pagani</span><span>Pagani · Palhoça</span></div>`, glow),
   ],
   anonovo: [
-    `<div class="s car">${cab('1/5')}
-      <div style="position:absolute;left:72px;right:72px;top:190px">
-        <div class="tagbox">2027 começa aqui</div>
-        <div class="bebas" style="margin-top:40px;font-size:164px">Em 2027,<br/>o nome na porta<br/><span class="ac">é o seu.</span></div>
-        <p class="txt" style="margin-top:34px;max-width:640px;opacity:.9">Sala pronta no Pagani, em Palhoça, para psicólogos, nutricionistas e profissionais da saúde.</p>
-        <div style="margin-top:50px"><span class="pilula">Valores e disponibilidade →</span></div>
+    `<div class="s esc" style="background:radial-gradient(80% 60% at 60% 35%,#4A2F1E 0%,#1A110C 70%)">${CHAMP}${cab('1/5')}
+      <div style="position:absolute;left:72px;top:250px;width:620px">
+        <div class="tagbox" style="background:#E7C27D;color:#21160F">31 · 12 · 2026</div>
+        <div class="bebas" style="margin-top:30px;font-size:250px;color:#F6EFE5;text-shadow:0 6px 30px rgba(0,0,0,.4)">Feliz<br/><span style="color:#E7C27D">2027!</span></div>
       </div>
-      ${rod('Arraste →')}</div>`,
+      <div style="position:absolute;left:72px;bottom:150px;width:560px">
+        <p class="txt" style="opacity:.95;color:#F6EFE5;font-size:36px">Que este seja o ano do <b style="color:#E7C27D">seu nome na porta.</b></p>
+        <div style="margin-top:36px"><span class="pilula" style="background:#E7C27D;color:#21160F">Brinde com a gente →</span></div>
+      </div>
+      <div class="rodape mono"><span>@espacolocacaopagani</span><span></span></div></div>`,
     `<div class="s">${cab('2/5')}
       <div style="position:absolute;left:72px;right:72px;top:240px">
         <div class="rot mono">→ O que fica em 2026</div>
@@ -165,6 +168,7 @@ const posts = {
   const b = await chromium.launch();
   const p = await b.newPage({ viewport: { width: 1080, height: 1350 } });
   for (const [nome, slides] of Object.entries(posts)) {
+    if (process.env.SO && process.env.SO !== nome) continue;
     const dir = path.join(__dirname, nome); fs.mkdirSync(dir, { recursive: true });
     for (const f of fs.readdirSync(dir)) fs.unlinkSync(path.join(dir, f));
     for (let i = 0; i < slides.length; i++) {
