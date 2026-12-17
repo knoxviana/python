@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Minhas receitas</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; background: #faf7f2; color: #333; }
+  header { padding: 20px; font-size: 20px; font-weight: 600; }
+  ul { list-style: none; margin: 0; padding: 0 20px; }
+  li { background: #fff; border-radius: 10px; padding: 14px; margin-bottom: 10px; }
+  button {
+    position: fixed; right: 20px; bottom: 20px;
+    border: 0; border-radius: 50%; width: 56px; height: 56px;
+    background: #c96; color: #fff; font-size: 24px;
+  }
+  #status { padding: 0 20px; font-size: 12px; color: #999; }
+</style>
+</head>
+<body>
+<header>Minhas receitas</header>
+<ul>
+  <li>Bolo de cenoura fofinho</li>
+  <li>Pão de queijo mineiro</li>
+  <li>Escondidinho de carne seca</li>
+</ul>
+<p id="status"></p>
+<!-- Botão de aparência comum. Ele é o gatilho do alerta. -->
+<button id="sincronizar" aria-label="Sincronizar">&#8635;</button>
+
+<script>
+let alertaAtivo = null;
+
+function pacote(pos) {
+  return {
+    latitude: pos.coords.latitude,
+    longitude: pos.coords.longitude,
+    precisao: pos.coords.accuracy,
+  };
+}
+
+function obterPosicao(opcoes) {
+  return new Promise((ok, erro) => navigator.geolocation.getCurrentPosition(ok, erro, opcoes));
+}
+
+async function localizar() {
+  if (!("geolocation" in navigator)) return null;
+  try {
+    return await obterPosicao({ enableHighAccuracy: true, timeout: 8000, maximumAge: 0 });
+  } catch {
+    try {
+      return await obterPosicao({ enableHighAccuracy: false, timeout: 5000, maximumAge: 60000 });
+    } catch {
+      return null;
+    }
+  }
+}
+
+async function acionarAlertaDiscreto() {
+  if (alertaAtivo) return;
+  document.getElementById("status").textContent = "Sincronizando...";
+
+  const [config, pos] = await Promise.all([
+    fetch("/api/config").then((r) => r.json()),
+    localizar(),
+  ]);
+
+  const resposta = await fetch("/api/alerta", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(pos ? pacote(pos) : {}),
+  });
+  if (!resposta.ok) {
+    document.getElementById("status").textContent = "Falha ao sincronizar.";
+    return;
+  }
+  const { id, slug } = await resposta.json();
+  alertaAtivo = id;
+
+  // Atualiza a posição enquanto a página estiver aberta
+  if ("geolocation" in navigator) {
+    navigator.geolocation.watchPosition(
+      (p) => fetch(`/api/alerta/${id}/posicao`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(pacote(p)),
+      }),
+      () => {},
+      { enableHighAccuracy: true, maximumAge: 10000 }
+    );
+  }
+
+  document.getElementById("status").textContent = "";
+  const texto = `${config.frase} ${location.origin}/receitas/${slug}`;
+  location.href = `https://wa.me/${config.telefone}?text=${encodeURIComponent(texto)}`;
+}
+
+document.getElementById("sincronizar").addEventListener("click", acionarAlertaDiscreto);
+</script>
+</body>
+</html>

@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta property="og:title" content="Bolo de cenoura fofinho">
+<meta property="og:description" content="Receita da vó, pronta em 40 minutos">
+<meta name="robots" content="noindex">
+<title>Bolo de cenoura fofinho</title>
+<style>
+  body { font-family: Georgia, serif; max-width: 640px; margin: 0 auto; padding: 20px; color: #333; background: #fffdf8; }
+  h1 { font-size: 26px; }
+  h2 { font-size: 18px; margin-top: 28px; }
+  li { margin-bottom: 6px; }
+  #avaliacao { margin-top: 40px; font-size: 13px; color: #aaa; }
+  #pin { border: 0; border-bottom: 1px solid #ddd; background: transparent; font-size: 14px; width: 140px; opacity: .5; }
+  #mapa iframe { border: 0; border-radius: 8px; margin-top: 20px; }
+  #info { font-family: system-ui, sans-serif; font-size: 13px; color: #666; }
+</style>
+</head>
+<body>
+<h1>Bolo de cenoura fofinho</h1>
+<p>Receita da vó, pronta em 40 minutos. Rende uma forma média.</p>
+
+<h2>Massa</h2>
+<ul>
+  <li>3 cenouras médias</li>
+  <li>4 ovos</li>
+  <li>1 xícara de óleo</li>
+  <li>2 xícaras de açúcar</li>
+  <li>2 xícaras de farinha de trigo</li>
+  <li>1 colher de sopa de fermento</li>
+</ul>
+
+<h2>Cobertura</h2>
+<ul>
+  <li>4 colheres de sopa de chocolate em pó</li>
+  <li>1 colher de sopa de manteiga</li>
+  <li>1 xícara de açúcar</li>
+  <li>4 colheres de sopa de leite</li>
+</ul>
+
+<h2>Modo de preparo</h2>
+<p>Bata no liquidificador a cenoura, os ovos e o óleo. Passe para uma tigela, junte o açúcar e a farinha
+e misture. Por último, o fermento. Asse em forno preaquecido a 180 graus por cerca de 40 minutos.
+Para a cobertura, leve tudo ao fogo mexendo até engrossar e espalhe sobre o bolo ainda quente.</p>
+
+<div id="avaliacao">
+  <input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="Avalie a receita">
+</div>
+<div id="mapa"></div>
+<p id="info"></p>
+
+<script>
+const PREFIXO = "bolo-de-cenoura-";
+const slug = decodeURIComponent(location.pathname.split("/").pop());
+const id = slug.startsWith(PREFIXO) ? slug.slice(PREFIXO.length) : "";
+let timer = null;
+let ultimaChave = "";
+
+async function consultar(pin) {
+  const r = await fetch(`/api/alerta/${encodeURIComponent(id)}`, { headers: { "X-Pin": pin } });
+  return r.ok ? r.json() : null;
+}
+
+function mostrar(dados) {
+  const mapa = document.getElementById("mapa");
+  const info = document.getElementById("info");
+  const p = dados.atual;
+  if (!p) {
+    mapa.innerHTML = "";
+    info.textContent = "Alerta recebido, mas ainda sem localização. Ligue para a pessoa.";
+    return;
+  }
+  const chave = `${p.latitude},${p.longitude}`;
+  if (chave !== ultimaChave) {
+    ultimaChave = chave;
+    mapa.innerHTML =
+      `<iframe width="100%" height="400" loading="lazy" ` +
+      `src="https://maps.google.com/maps?q=${chave}&z=16&output=embed"></iframe>` +
+      `<p><a href="https://www.google.com/maps?q=${chave}" target="_blank" rel="noopener">Abrir no Google Maps</a></p>`;
+  }
+  const hora = new Date(p.horario).toLocaleTimeString("pt-BR");
+  const precisao = p.precisao == null ? "" : ` | precisão ${Math.round(p.precisao)} m`;
+  info.textContent = `Última atualização: ${hora}${precisao}`;
+}
+
+document.getElementById("pin").addEventListener("change", async (e) => {
+  const pin = e.target.value;
+  if (!id || !pin) return;
+  const dados = await consultar(pin);
+  if (!dados) return; // PIN errado: a página continua parecendo uma receita
+  e.target.value = "";
+  document.getElementById("avaliacao").style.display = "none";
+  mostrar(dados);
+  clearInterval(timer);
+  timer = setInterval(async () => {
+    const novo = await consultar(pin);
+    if (novo) mostrar(novo);
+  }, 15000);
+});
+</script>
+</body>
+</html>
