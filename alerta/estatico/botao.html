@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Minhas receitas</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; background: #faf7f2; color: #333; }
+  header { padding: 20px; font-size: 20px; font-weight: 600; }
+  ul { list-style: none; margin: 0; padding: 0 20px; }
+  li { background: #fff; border-radius: 10px; padding: 14px; margin-bottom: 10px; }
+  #sincronizar {
+    position: fixed; right: 20px; bottom: 20px;
+    border: 0; border-radius: 50%; width: 56px; height: 56px;
+    background: #c96; color: #fff; font-size: 24px;
+  }
+  #status { padding: 0 20px; font-size: 12px; color: #999; }
+  #prefs { display: block; margin: 30px 20px; font-size: 12px; color: #bbb; background: none; border: 0; padding: 0; }
+  form { padding: 0 20px; display: none; }
+  label { display: block; margin: 14px 0 4px; font-size: 14px; }
+  input, textarea { width: 100%; box-sizing: border-box; padding: 10px; font-size: 16px; border: 1px solid #ddd; border-radius: 8px; }
+  form button { margin-top: 18px; padding: 12px 20px; font-size: 16px; border: 0; border-radius: 8px; background: #c96; color: #fff; }
+  .dica { font-size: 12px; color: #888; }
+</style>
+</head>
+<body>
+<header>Minhas receitas</header>
+
+<form id="config">
+  <p class="dica">Fica salvo só neste celular.</p>
+  <label for="telefone">Telefone de quem recebe</label>
+  <input id="telefone" inputmode="numeric" placeholder="5548999999999" required>
+  <p class="dica">DDI + DDD + número, só dígitos.</p>
+  <label for="senha">Senha combinada com a família</label>
+  <input id="senha" type="password" minlength="6" required>
+  <p class="dica">Mínimo de 6 caracteres. Use uma palavra, não só números.</p>
+  <label for="frase">Frase-código</label>
+  <textarea id="frase" rows="2" required>Lembrou de regar as plantas? Olha essa receita que achei:</textarea>
+  <button type="submit">Salvar</button>
+</form>
+
+<div id="app">
+  <ul>
+    <li>Bolo de cenoura fofinho</li>
+    <li>Pão de queijo mineiro</li>
+    <li>Escondidinho de carne seca</li>
+  </ul>
+  <p id="status"></p>
+  <button id="prefs" type="button">Preferências</button>
+  <button id="sincronizar" type="button" aria-label="Sincronizar">&#8635;</button>
+</div>
+
+<script>
+const CHAVE = "receitas.prefs";
+const ITERACOES = 600000;
+
+const b64url = (bytes) =>
+  btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+
+async function cifrar(dados, senha) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(senha), "PBKDF2", false, ["deriveKey"]);
+  const chave = await crypto.subtle.deriveKey(
+    { name: "PBKDF2", salt, iterations: ITERACOES, hash: "SHA-256" },
+    base, { name: "AES-GCM", length: 256 }, false, ["encrypt"]
+  );
+  const ct = new Uint8Array(await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv }, chave, new TextEncoder().encode(JSON.stringify(dados))
+  ));
+  const tudo = new Uint8Array(salt.length + iv.length + ct.length);
+  tudo.set(salt, 0);
+  tudo.set(iv, salt.length);
+  tudo.set(ct, salt.length + iv.length);
+  return b64url(tudo);
+}
+
+function obterPosicao(opcoes) {
+  return new Promise((ok, erro) => navigator.geolocation.getCurrentPosition(ok, erro, opcoes));
+}
+
+async function localizar() {
+  if (!("geolocation" in navigator)) return null;
+  try {
+    return await obterPosicao({ enableHighAccuracy: true, timeout: 8000, maximumAge: 0 });
+  } catch {
+    try {
+      return await obterPosicao({ enableHighAccuracy: false, timeout: 5000, maximumAge: 60000 });
+    } catch {
+      return null;
+    }
+  }
+}
+
+const lerPrefs = () => JSON.parse(localStorage.getItem(CHAVE) || "null");
+
+function mostrarConfig(mostrar) {
+  document.getElementById("config").style.display = mostrar ? "block" : "none";
+  document.getElementById("app").style.display = mostrar ? "none" : "block";
+  const p = lerPrefs();
+  if (mostrar && p) {
+    document.getElementById("telefone").value = p.telefone;
+    document.getElementById("frase").value = p.frase;
+  }
+}
+
+document.getElementById("config").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const telefone = document.getElementById("telefone").value.replace(/\D/g, "");
+  if (!/^\d{12,15}$/.test(telefone)) {
+    alert("Telefone deve ter DDI + DDD + número. Ex.: 5548999999999");
+    return;
+  }
+  localStorage.setItem(CHAVE, JSON.stringify({
+    telefone,
+    senha: document.getElementById("senha").value,
+    frase: document.getElementById("frase").value.trim(),
+  }));
+  document.getElementById("senha").value = "";
+  mostrarConfig(false);
+});
+
+document.getElementById("prefs").addEventListener("click", () => mostrarConfig(true));
+
+let enviando = false;
+document.getElementById("sincronizar").addEventListener("click", async () => {
+  const prefs = lerPrefs();
+  if (!prefs) return mostrarConfig(true);
+  if (enviando) return;
+  enviando = true;
+  const status = document.getElementById("status");
+  status.textContent = "Sincronizando...";
+  try {
+    const pos = await localizar();
+    const dados = pos
+      ? {
+          a: +pos.coords.latitude.toFixed(6),
+          o: +pos.coords.longitude.toFixed(6),
+          p: Math.round(pos.coords.accuracy),
+          t: Date.now(),
+        }
+      : { t: Date.now() };
+    const pacote = await cifrar(dados, prefs.senha);
+    const link = new URL("receita.html", location.href).href + "#" + pacote;
+    status.textContent = "";
+    location.href = `https://wa.me/${prefs.telefone}?text=${encodeURIComponent(prefs.frase + " " + link)}`;
+  } catch (e) {
+    status.textContent = "Falha ao sincronizar.";
+  } finally {
+    enviando = false;
+  }
+});
+
+mostrarConfig(!lerPrefs());
+</script>
+</body>
+</html>

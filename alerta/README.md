@@ -4,7 +4,22 @@ Um botão que parece comum envia para a família uma frase-código com um link d
 não sabe o PIN, o link é só uma receita de bolo. A família digita o PIN e vê a localização, que
 atualiza a cada 15 segundos.
 
-## Rodar
+## Versão sem servidor (`estatico/`)
+
+Para quem só tem o celular. A localização vai criptografada com a senha da família dentro do
+próprio link (AES-GCM com chave PBKDF2 de 600 mil iterações). Não existe servidor guardando nada.
+
+1. Abra `estatico/botao.html` no celular. Na primeira vez ele pede telefone, senha e frase-código,
+   que ficam salvos só naquele navegador.
+2. Toque no botão redondo. O WhatsApp abre com a frase e o link. Toque em Enviar.
+3. Quem recebe abre o link, digita a senha em "Avalie a receita" e aperta Enter.
+
+A posição é a do momento do envio. Para atualizar, toque no botão de novo.
+A senha deve ter pelo menos 6 caracteres e não só números: quem tiver o link pode tentar
+adivinhá-la sem limite de tentativas.
+
+## Versão com servidor
+
 
 ```bash
 cd alerta
@@ -20,7 +35,7 @@ npm start
 | `FRASE_CODIGO`      | Frase combinada que vai antes do link                 |
 | `PORTA`             | Porta HTTP, padrão 3000                               |
 
-## Testar no celular
+### Testar no celular
 
 O navegador do celular só libera a localização em HTTPS. Exponha o servidor local com um túnel:
 
@@ -33,7 +48,7 @@ cloudflared tunnel --url http://localhost:3000
 3. O WhatsApp abre com a frase e o link. Toque em Enviar.
 4. Quem recebe abre o link, digita o PIN no campo "Avalie a receita" e aperta Enter.
 
-## Como funciona
+### Como funciona
 
 - `public/index.html`: lista de receitas com o botão "Sincronizar", que é o gatilho.
   Cria o alerta, manda a posição enquanto a página estiver aberta e abre o `wa.me`.
@@ -49,7 +64,7 @@ cloudflared tunnel --url http://localhost:3000
 | `GET /api/alerta/:id`           | Posição atual, exige cabeçalho `X-Pin`       |
 | `GET /receitas/:slug`           | Página disfarçada                            |
 
-## Restrições conhecidas
+### Restrições conhecidas
 
 - Os alertas ficam em memória e valem 24 h. Reiniciar o servidor apaga todos.
 - Depois de 10 PINs errados o alerta fica bloqueado.
@@ -58,7 +73,7 @@ cloudflared tunnel --url http://localhost:3000
 - O envio pelo WhatsApp exige tocar em Enviar.
 - `GET /api/config` é público, então quem abrir a página do botão vê o telefone configurado.
 
-## Testes
+### Testes
 
 ```bash
 npm test
