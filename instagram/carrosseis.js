@@ -186,7 +186,7 @@ const posts = {
         <div class="bebas" style="margin-top:34px;font-size:156px">Traga só você.<br/><span class="ac">O resto está<br/>pronto.</span></div>
       </div>
       <p class="txt" style="position:absolute;left:72px;top:745px;width:480px;font-size:32px;opacity:.95">Chegue, abra a porta e atenda no mesmo dia.</p>
-      <div style="position:absolute;right:72px;top:760px"><span class="pilula">Agendar visita →</span></div>
+      <div style="position:absolute;right:72px;top:760px"><span class="pilula">Valores e disponibilidade →</span></div>
       <div class="card" style="left:72px;right:72px;top:900px;transform:rotate(-1.2deg);color:#21160F;padding:30px 36px 6px;background:#F6EFE5;box-shadow:14px 14px 0 #21160F">
         <div style="display:flex;justify-content:space-between;align-items:baseline"><div style="font-weight:800;font-size:38px;letter-spacing:-.03em">Sala completa.</div><div class="mono" style="font-size:20px;color:#A9622F">→ Já incluso</div></div>
         <div style="display:grid;grid-template-columns:1fr 1fr;column-gap:30px;margin-top:6px">
@@ -222,7 +222,7 @@ const posts = {
         <div class="rot mono">→ Disponível agora ·<br/>Pagani, Palhoça</div>
         <h1 style="margin-top:34px;font-size:104px">Sala <span class="ac">disponível.</span></h1>
         <p class="txt" style="margin-top:36px">Consultório para psicólogos, nutricionistas e profissionais da saúde que querem um endereço próprio.</p>
-        <div style="margin-top:56px"><span class="pilula">Agendar visita →</span></div>
+        <div style="margin-top:56px"><span class="pilula">Valores e disponibilidade →</span></div>
         <p class="mono" style="margin-top:40px;font-size:24px;opacity:.85">WhatsApp (48) 99979-2635</p>
       </div>
       <div class="card" style="right:60px;top:440px;width:380px;transform:rotate(3deg)">${porta(330)}<div class="leg mono"><span>Pagani</span><span class="ac">Disponível</span></div></div>
@@ -236,8 +236,8 @@ const posts = {
         <div class="rot mono">→ Sala para locação ·<br/>Pagani, Palhoça</div>
         <h1 style="margin-top:34px;font-size:100px">Seu nome <span class="ac">na porta.</span></h1>
         <p class="txt" style="margin-top:36px">Consultório pronto para psicólogos, nutricionistas e profissionais da saúde.</p>
-        <div style="margin-top:56px"><span class="pilula">Agendar visita →</span></div>
-        <p class="mono" style="margin-top:40px;font-size:22px;opacity:.7">Visita sem compromisso</p>
+        <div style="margin-top:56px"><span class="pilula">Valores e disponibilidade →</span></div>
+        <p class="mono" style="margin-top:40px;font-size:22px;opacity:.7">WhatsApp (48) 99979-2635</p>
       </div>
       <div class="card" style="right:60px;top:300px;width:380px;transform:rotate(3deg)">${porta(330)}<div class="leg mono"><span>Consultório</span><span class="ac">Seu nome</span></div></div>
       <div class="selo" style="right:50px;top:240px;transform:rotate(-5deg)">Psicologia ✓</div>
@@ -316,7 +316,7 @@ const posts = {
         <div class="rot mono">→ Se reconheceu em três?</div>
         <h1 style="margin-top:34px">A porta está <span class="ac">aberta.</span></h1>
         <p class="txt" style="margin-top:36px">Sala no Pagani, em Palhoça, pronta para o seu próximo passo.</p>
-        <div style="margin-top:56px"><span class="pilula">Agendar visita →</span></div>
+        <div style="margin-top:56px"><span class="pilula">Valores e disponibilidade →</span></div>
         <p class="mono" style="margin-top:40px;font-size:22px;opacity:.7">Envie para um colega que precisa ver</p>
       </div>
       <div class="card" style="right:60px;top:640px;width:330px;transform:rotate(4deg)">${porta(280)}<div class="leg mono"><span>Pagani</span><span class="ac">Seu nome</span></div></div>
