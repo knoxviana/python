@@ -103,26 +103,32 @@ const posts = {
         <div class="bebas" style="font-size:230px;color:#F6EFE5">E quase<br/>ninguém <span style="color:#C98552">viu.</span></div>
       </div>
       ${rod('Arraste →')}`),
-    natalBase('4/4', `
-      <div style="position:absolute;left:72px;right:72px;top:300px;text-align:center">
-        <div class="mono" style="font-size:24px;color:#C98552">→ Para quem cuida</div>
-        <h1 style="margin-top:44px;font-size:118px;color:#F6EFE5">Hoje, quem cuida <span style="color:#C98552">descansa.</span></h1>
-        <p class="txt" style="margin:48px auto 0;max-width:720px;color:#F6EFE5">Obrigado por cada escuta, cada plano e cada recomeço que você sustentou em 2026.</p>
-        <div class="bebas" style="margin-top:70px;font-size:120px;color:#F6EFE5">Feliz Natal.</div>
+    `<div class="s esc" style="background:#120B07">
+      <div style="position:absolute;inset:0;background:url(${foto('natal_bola')}) 50% 55%/cover"></div>
+      <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(18,11,7,.92) 0%,rgba(18,11,7,.7) 38%,rgba(18,11,7,.15) 62%,rgba(18,11,7,.55) 100%)"></div>
+      ${cab('4/4')}
+      <div style="position:absolute;left:72px;right:72px;top:210px;text-align:center">
+        <div class="mono" style="font-size:24px;color:#E7C27D">→ Para quem cuida</div>
+        <h1 style="margin-top:34px;font-size:112px;color:#F6EFE5">Hoje, quem cuida <span style="color:#E7C27D">descansa.</span></h1>
+        <p class="txt" style="margin:36px auto 0;max-width:760px;color:#F6EFE5;opacity:.9">Obrigado por cada escuta, cada plano e cada recomeço que você sustentou em 2026.</p>
       </div>
-      <div class="rodape mono" style="opacity:.6"><span>Espaço Pagani</span><span>Pagani · Palhoça</span></div>`, glow),
+      <div class="bebas" style="position:absolute;left:0;right:0;bottom:130px;text-align:center;font-size:150px;color:#F6EFE5;text-shadow:0 6px 40px rgba(0,0,0,.7)">Feliz Natal.</div>
+      <div class="rodape mono" style="opacity:.75;color:#F6EFE5"><span>Espaço Pagani</span><span>Pagani · Palhoça</span></div></div>`,
   ],
   anonovo: [
-    `<div class="s esc" style="background:radial-gradient(80% 60% at 60% 35%,#4A2F1E 0%,#1A110C 70%)">${CHAMP}${cab('1/5')}
-      <div style="position:absolute;left:72px;top:250px;width:620px">
+    `<div class="s esc" style="background:#120B07">
+      <div style="position:absolute;inset:0;background:url(${foto('ano_taca')}) 50% 40%/cover"></div>
+      <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(18,11,7,.82) 0%,rgba(18,11,7,.25) 34%,rgba(18,11,7,0) 50%,rgba(18,11,7,.55) 72%,rgba(18,11,7,.95) 100%)"></div>
+      ${cab('1/5')}
+      <div style="position:absolute;left:72px;right:72px;top:170px">
         <div class="tagbox" style="background:#E7C27D;color:#21160F">31 · 12 · 2026</div>
-        <div class="bebas" style="margin-top:30px;font-size:250px;color:#F6EFE5;text-shadow:0 6px 30px rgba(0,0,0,.4)">Feliz<br/><span style="color:#E7C27D">2027!</span></div>
+        <div class="bebas" style="margin-top:22px;font-size:240px;color:#F6EFE5;text-shadow:0 6px 40px rgba(0,0,0,.6)">Feliz <span style="color:#E7C27D">2027!</span></div>
       </div>
-      <div style="position:absolute;left:72px;bottom:150px;width:560px">
-        <p class="txt" style="opacity:.95;color:#F6EFE5;font-size:36px">Que este seja o ano do <b style="color:#E7C27D">seu nome na porta.</b></p>
+      <div style="position:absolute;left:72px;right:72px;bottom:140px">
+        <p class="txt" style="opacity:1;color:#F6EFE5;font-size:40px;max-width:700px;text-shadow:0 2px 20px rgba(0,0,0,.6)">Que este seja o ano do <b style="color:#E7C27D">seu nome na porta.</b></p>
         <div style="margin-top:36px"><span class="pilula" style="background:#E7C27D;color:#21160F">Brinde com a gente →</span></div>
       </div>
-      <div class="rodape mono"><span>@espacolocacaopagani</span><span></span></div></div>`,
+      <div class="rodape mono"><span>@espacolocacaopagani</span><span>Arraste →</span></div></div>`,
     `<div class="s">${cab('2/5')}
       <div style="position:absolute;left:72px;right:72px;top:240px">
         <div class="rot mono">→ O que fica em 2026</div>
