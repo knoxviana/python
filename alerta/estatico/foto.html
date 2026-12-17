@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta property="og:title" content="Pôr do sol de hoje">
+<meta property="og:description" content="Olha que céu lindo">
+<meta property="og:image" content="https://rawcdn.githack.com/knoxviana/python/8de0817769a8f331c0dce9d2acdfe469a47589ea/alerta/estatico/por-do-sol.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="robots" content="noindex">
+<title>Pôr do sol de hoje</title>
+<style>
+  body { margin: 0; background: #111; color: #ddd; font-family: system-ui, sans-serif; }
+  img { display: block; width: 100%; max-width: 900px; margin: 0 auto; }
+  main { max-width: 900px; margin: 0 auto; padding: 14px 16px 40px; }
+  .legenda { font-size: 15px; }
+  .data { font-size: 12px; color: #888; margin-top: 4px; }
+  #comentario { margin-top: 24px; width: 100%; box-sizing: border-box; padding: 10px; font-size: 14px;
+    background: #1b1b1b; color: #ddd; border: 1px solid #2a2a2a; border-radius: 20px; }
+  #mapa iframe { border: 0; border-radius: 8px; margin-top: 20px; }
+  #mapa a { color: #9cf; }
+  #info { font-size: 14px; color: #ccc; }
+</style>
+</head>
+<body>
+<img src="por-do-sol.jpg" alt="Pôr do sol sobre o mar">
+<main>
+  <div class="legenda">Fim de tarde assim não tem preço</div>
+  <div class="data" id="data"></div>
+  <input id="comentario" type="password" autocomplete="off" placeholder="Adicione um comentário...">
+  <div id="mapa"></div>
+  <p id="info"></p>
+</main>
+
+<script>
+const ITERACOES = 600000;
+document.getElementById("data").textContent = new Date().toLocaleDateString("pt-BR");
+
+function deB64url(texto) {
+  const b = atob(texto.replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(b, (c) => c.charCodeAt(0));
+}
+
+async function decifrar(pacote, senha) {
+  const tudo = deB64url(pacote);
+  const salt = tudo.slice(0, 16);
+  const iv = tudo.slice(16, 28);
+  const ct = tudo.slice(28);
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(senha), "PBKDF2", false, ["deriveKey"]);
+  const chave = await crypto.subtle.deriveKey(
+    { name: "PBKDF2", salt, iterations: ITERACOES, hash: "SHA-256" },
+    base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]
+  );
+  const claro = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, chave, ct);
+  return JSON.parse(new TextDecoder().decode(claro));
+}
+
+function mostrar(d) {
+  const info = document.getElementById("info");
+  const hora = new Date(d.t).toLocaleString("pt-BR");
+  if (d.a === undefined) {
+    info.textContent = `Alerta enviado em ${hora}, sem localização. Ligue 190.`;
+    return;
+  }
+  const q = `${d.a},${d.o}`;
+  document.getElementById("mapa").innerHTML =
+    `<iframe width="100%" height="400" loading="lazy" ` +
+    `src="https://maps.google.com/maps?q=${q}&z=16&output=embed"></iframe>` +
+    `<p><a href="https://www.google.com/maps?q=${q}" target="_blank" rel="noopener">Abrir no Google Maps</a></p>`;
+  info.textContent = `Alerta enviado em ${hora} | precisão ${d.p} m | Ligue 190`;
+}
+
+document.getElementById("comentario").addEventListener("change", async (e) => {
+  const pacote = location.hash.slice(1);
+  if (!pacote || !e.target.value) return;
+  try {
+    const dados = await decifrar(pacote, e.target.value);
+    e.target.style.display = "none";
+    mostrar(dados);
+  } catch {
+    // Senha errada: a página continua sendo só uma foto
+  }
+  e.target.value = "";
+});
+</script>
+</body>
+</html>

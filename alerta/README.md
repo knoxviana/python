@@ -9,10 +9,12 @@ atualiza a cada 15 segundos.
 Para quem só tem o celular. A localização vai criptografada com a senha da família dentro do
 próprio link (AES-GCM com chave PBKDF2 de 600 mil iterações). Não existe servidor guardando nada.
 
-1. Abra `estatico/botao.html` no celular. Na primeira vez ele pede telefone, senha e frase-código,
-   que ficam salvos só naquele navegador.
-2. Toque no botão redondo. O WhatsApp abre com a frase e o link. Toque em Enviar.
-3. Quem recebe abre o link, digita a senha em "Avalie a receita" e aperta Enter.
+1. Abra `estatico/botao.html` no celular. Na primeira vez ele pede destino, tipo de link, senha e
+   frase-código, que ficam salvos só naquele navegador.
+2. Toque no botão redondo. Com contato fixo, o WhatsApp abre na conversa. Com "escolher na hora",
+   abre a tela de compartilhar do celular e dá para mandar para qualquer contato.
+3. Quem recebe abre o link e vê uma foto de pôr do sol (`foto.html`) ou uma receita (`receita.html`).
+   Digita a senha no campo de comentário ou de avaliação e aperta Enter.
 
 A posição é a do momento do envio. Para atualizar, toque no botão de novo.
 A senha deve ter pelo menos 6 caracteres e não só números: quem tiver o link pode tentar

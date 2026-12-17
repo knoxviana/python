@@ -19,7 +19,7 @@
   #prefs { display: block; margin: 30px 20px; font-size: 12px; color: #bbb; background: none; border: 0; padding: 0; }
   form { padding: 0 20px; display: none; }
   label { display: block; margin: 14px 0 4px; font-size: 14px; }
-  input, textarea { width: 100%; box-sizing: border-box; padding: 10px; font-size: 16px; border: 1px solid #ddd; border-radius: 8px; }
+  input, textarea, select { width: 100%; box-sizing: border-box; padding: 10px; font-size: 16px; border: 1px solid #ddd; border-radius: 8px; }
   form button { margin-top: 18px; padding: 12px 20px; font-size: 16px; border: 0; border-radius: 8px; background: #c96; color: #fff; }
   .dica { font-size: 12px; color: #888; }
 </style>
@@ -29,14 +29,26 @@
 
 <form id="config">
   <p class="dica">Fica salvo só neste celular.</p>
-  <label for="telefone">Telefone de quem recebe</label>
-  <input id="telefone" inputmode="numeric" placeholder="5548999999999" required>
-  <p class="dica">DDI + DDD + número, só dígitos.</p>
+  <label for="destino">Para quem enviar</label>
+  <select id="destino">
+    <option value="fixo">Sempre o mesmo contato</option>
+    <option value="escolher">Escolher o contato na hora</option>
+  </select>
+  <div id="campoTelefone">
+    <label for="telefone">Telefone de quem recebe</label>
+    <input id="telefone" inputmode="numeric" placeholder="5548999999999">
+    <p class="dica">DDI + DDD + número, só dígitos.</p>
+  </div>
+  <label for="tipo">O link parece</label>
+  <select id="tipo">
+    <option value="foto">Uma foto de pôr do sol</option>
+    <option value="receita">Uma receita de bolo</option>
+  </select>
   <label for="senha">Senha combinada com a família</label>
   <input id="senha" type="password" minlength="6" required>
   <p class="dica">Mínimo de 6 caracteres. Use uma palavra, não só números.</p>
   <label for="frase">Frase-código</label>
-  <textarea id="frase" rows="2" required>Lembrou de regar as plantas? Olha essa receita que achei:</textarea>
+  <textarea id="frase" rows="2" required>Olha que céu lindo hoje:</textarea>
   <button type="submit">Salvar</button>
 </form>
 
@@ -100,19 +112,37 @@ function mostrarConfig(mostrar) {
   document.getElementById("app").style.display = mostrar ? "none" : "block";
   const p = lerPrefs();
   if (mostrar && p) {
-    document.getElementById("telefone").value = p.telefone;
+    document.getElementById("destino").value = p.destino || "fixo";
+    document.getElementById("tipo").value = p.tipo || "receita";
+    document.getElementById("telefone").value = p.telefone || "";
     document.getElementById("frase").value = p.frase;
   }
+  atualizarCampos();
 }
+
+function atualizarCampos() {
+  const fixo = document.getElementById("destino").value === "fixo";
+  document.getElementById("campoTelefone").style.display = fixo ? "block" : "none";
+}
+document.getElementById("destino").addEventListener("change", atualizarCampos);
+
+document.getElementById("tipo").addEventListener("change", (e) => {
+  const frase = document.getElementById("frase");
+  const padroes = ["Olha que céu lindo hoje:", "Lembrou de regar as plantas? Olha essa receita que achei:"];
+  if (padroes.includes(frase.value.trim())) frase.value = padroes[e.target.value === "foto" ? 0 : 1];
+});
 
 document.getElementById("config").addEventListener("submit", (e) => {
   e.preventDefault();
+  const destino = document.getElementById("destino").value;
   const telefone = document.getElementById("telefone").value.replace(/\D/g, "");
-  if (!/^\d{12,15}$/.test(telefone)) {
+  if (destino === "fixo" && !/^\d{12,15}$/.test(telefone)) {
     alert("Telefone deve ter DDI + DDD + número. Ex.: 5548999999999");
     return;
   }
   localStorage.setItem(CHAVE, JSON.stringify({
+    destino,
+    tipo: document.getElementById("tipo").value,
     telefone,
     senha: document.getElementById("senha").value,
     frase: document.getElementById("frase").value.trim(),
@@ -142,9 +172,20 @@ document.getElementById("sincronizar").addEventListener("click", async () => {
         }
       : { t: Date.now() };
     const pacote = await cifrar(dados, prefs.senha);
-    const link = new URL("receita.html", location.href).href + "#" + pacote;
+    const pagina = prefs.tipo === "foto" ? "foto.html" : "receita.html";
+    const link = new URL(pagina, location.href).href + "#" + pacote;
+    const texto = prefs.frase + " " + link;
     status.textContent = "";
-    location.href = `https://wa.me/${prefs.telefone}?text=${encodeURIComponent(prefs.frase + " " + link)}`;
+    if (prefs.destino === "escolher") {
+      // Abre a tela de compartilhar do celular: dá para escolher qualquer contato do WhatsApp
+      if (navigator.share) {
+        try { await navigator.share({ text: texto }); } catch {}
+      } else {
+        location.href = `https://wa.me/?text=${encodeURIComponent(texto)}`;
+      }
+    } else {
+      location.href = `https://wa.me/${prefs.telefone}?text=${encodeURIComponent(texto)}`;
+    }
   } catch (e) {
     status.textContent = "Falha ao sincronizar.";
   } finally {
