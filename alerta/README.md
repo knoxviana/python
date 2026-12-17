@@ -4,21 +4,33 @@ Um botão que parece comum envia para a família uma frase-código com um link d
 não sabe o PIN, o link é só uma receita de bolo. A família digita o PIN e vê a localização, que
 atualiza a cada 15 segundos.
 
-## Versão sem servidor (`estatico/`)
+## Versão sem servidor (`/docs`, publicada no GitHub Pages)
 
 Para quem só tem o celular. A localização vai criptografada com a senha da família dentro do
-próprio link (AES-GCM com chave PBKDF2 de 600 mil iterações). Não existe servidor guardando nada.
+próprio link (AES-GCM, chave PBKDF2 de 600 mil iterações, código base58 de 49 caracteres).
+Não existe servidor guardando nada.
 
-1. Abra `estatico/botao.html` no celular. Na primeira vez ele pede destino, tipo de link, senha e
-   frase-código, que ficam salvos só naquele navegador.
+| Endereço                     | Página                                            |
+|------------------------------|---------------------------------------------------|
+| `inovaprocessos.com/app`     | Botão e preferências                              |
+| `inovaprocessos.com/f#...`   | Link disfarçado de foto de pôr do sol             |
+| `inovaprocessos.com/r#...`   | Link disfarçado de receita                        |
+
+1. Abra `/app` no celular. Na primeira vez ele pede destino, tipo de link, senha e frase-código,
+   que ficam salvos só naquele navegador.
 2. Toque no botão redondo. Com contato fixo, o WhatsApp abre na conversa. Com "escolher na hora",
    abre a tela de compartilhar do celular e dá para mandar para qualquer contato.
-3. Quem recebe abre o link e vê uma foto de pôr do sol (`foto.html`) ou uma receita (`receita.html`).
-   Digita a senha no campo de comentário ou de avaliação e aperta Enter.
+3. Quem recebe abre o link, digita a senha no campo de comentário ou de avaliação e aperta Enter.
 
 A posição é a do momento do envio. Para atualizar, toque no botão de novo.
 A senha deve ter pelo menos 6 caracteres e não só números: quem tiver o link pode tentar
 adivinhá-la sem limite de tentativas.
+
+### Publicação
+
+- GitHub: Settings > Pages > Source "Deploy from a branch", pasta `/docs`. Domínio em `docs/CNAME`.
+- DNS do domínio: registros A para `185.199.108.153`, `185.199.109.153`, `185.199.110.153`,
+  `185.199.111.153` e CNAME `www` para `knoxviana.github.io`.
 
 ## Versão com servidor
 

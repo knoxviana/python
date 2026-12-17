@@ -63,7 +63,7 @@
   <button id="sincronizar" type="button" aria-label="Sincronizar">&#8635;</button>
 </div>
 
-<script src="cripto.js"></script>
+<script src="/cripto.js"></script>
 <script>
 const CHAVE = "receitas.prefs";
 
@@ -148,8 +148,8 @@ document.getElementById("sincronizar").addEventListener("click", async () => {
         : {},
       prefs.senha
     );
-    const pagina = prefs.tipo === "foto" ? "foto.html" : "receita.html";
-    const link = new URL(pagina, location.href).href + "#" + pacote;
+    const pagina = prefs.tipo === "foto" ? "/f" : "/r";
+    const link = location.host + pagina + "#" + pacote;
     const texto = prefs.frase + " " + link;
     status.textContent = "";
     if (prefs.destino === "escolher") {
