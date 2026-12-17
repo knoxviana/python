@@ -3,7 +3,10 @@
 const Cripto = (() => {
   const ITERACOES = 600000;
   const TAM_SALT = 12;
-  const TAM_IV = 12;
+  // Cada link tem salt aleatório, logo uma chave nova. Com chave de uso único o IV pode ser fixo.
+  const IV = new Uint8Array(12);
+  const TAM_TAG = 96;
+  const INICIO = Date.UTC(2026, 0, 1);
   const ALFABETO = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 
   function base58(bytes) {
@@ -50,51 +53,54 @@ const Cripto = (() => {
     );
   }
 
-  // 15 bytes: tem posição (1), latitude e longitude x 1e6 (4 + 4), precisão em metros (2), minuto do envio (4)
+  // 12 bytes: latitude e longitude x 1e5 (4 + 4), precisão em 10 m (1), minuto desde 2026 (3).
+  // Sem posição, latitude vira um valor impossível.
+  const SEM_POSICAO = -2147483648;
+
   function empacotar({ latitude, longitude, precisao }) {
-    const v = new DataView(new ArrayBuffer(15));
+    const v = new DataView(new ArrayBuffer(12));
     const temPosicao = Number.isFinite(latitude) && Number.isFinite(longitude);
-    v.setUint8(0, temPosicao ? 1 : 0);
-    if (temPosicao) {
-      v.setInt32(1, Math.round(latitude * 1e6));
-      v.setInt32(5, Math.round(longitude * 1e6));
-      v.setUint16(9, Math.min(65535, Math.round(precisao ?? 0)));
-    }
-    v.setUint32(11, Math.floor(Date.now() / 60000));
+    v.setInt32(0, temPosicao ? Math.round(latitude * 1e5) : SEM_POSICAO);
+    v.setInt32(4, temPosicao ? Math.round(longitude * 1e5) : 0);
+    v.setUint8(8, Math.min(255, Math.round((precisao ?? 0) / 10)));
+    const minuto = Math.floor((Date.now() - INICIO) / 60000);
+    v.setUint16(9, minuto >>> 8);
+    v.setUint8(11, minuto & 255);
     return new Uint8Array(v.buffer);
   }
 
   function desempacotar(bytes) {
     const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    const horario = v.getUint32(11) * 60000;
-    if (v.getUint8(0) !== 1) return { horario };
+    const horario = INICIO + ((v.getUint16(9) << 8) + v.getUint8(11)) * 60000;
+    if (v.getInt32(0) === SEM_POSICAO) return { horario };
     return {
-      latitude: v.getInt32(1) / 1e6,
-      longitude: v.getInt32(5) / 1e6,
-      precisao: v.getUint16(9),
+      latitude: v.getInt32(0) / 1e5,
+      longitude: v.getInt32(4) / 1e5,
+      precisao: v.getUint8(8) * 10,
       horario,
     };
   }
 
   async function cifrar(posicao, senha) {
     const salt = crypto.getRandomValues(new Uint8Array(TAM_SALT));
-    const iv = crypto.getRandomValues(new Uint8Array(TAM_IV));
     const chave = await chaveDe(senha, salt, "encrypt");
-    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, chave, empacotar(posicao)));
-    const tudo = new Uint8Array(TAM_SALT + TAM_IV + ct.length);
+    const ct = new Uint8Array(await crypto.subtle.encrypt(
+      { name: "AES-GCM", iv: IV, tagLength: TAM_TAG }, chave, empacotar(posicao)
+    ));
+    const tudo = new Uint8Array(TAM_SALT + ct.length);
     tudo.set(salt, 0);
-    tudo.set(iv, TAM_SALT);
-    tudo.set(ct, TAM_SALT + TAM_IV);
+    tudo.set(ct, TAM_SALT);
     return base58(tudo);
   }
 
   async function decifrar(codigo, senha) {
     const tudo = deBase58(codigo);
     const salt = tudo.slice(0, TAM_SALT);
-    const iv = tudo.slice(TAM_SALT, TAM_SALT + TAM_IV);
-    const ct = tudo.slice(TAM_SALT + TAM_IV);
+    const ct = tudo.slice(TAM_SALT);
     const chave = await chaveDe(senha, salt, "decrypt");
-    return desempacotar(new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv }, chave, ct)));
+    return desempacotar(new Uint8Array(await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: IV, tagLength: TAM_TAG }, chave, ct
+    )));
   }
 
   return { cifrar, decifrar };
