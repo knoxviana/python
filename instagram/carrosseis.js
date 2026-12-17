@@ -279,10 +279,10 @@ const posts = {
     `<div class="s">${cab()}
       <div style="position:absolute;left:72px;top:250px;width:600px">
         <div class="rot mono">→ Próximo passo</div>
-        <h1 style="margin-top:34px">Venha <span class="ac">conhecer.</span></h1>
-        <p class="txt" style="margin-top:36px">Agende uma visita e imagine seu nome nessa porta.</p>
-        <div style="margin-top:56px"><span class="pilula">Chamar no direct →</span></div>
-        <p class="mono" style="margin-top:40px;font-size:22px;opacity:.7">Salve este post · Envie para um colega</p>
+        <h1 style="margin-top:34px">Sua sala, <span class="ac">pronta.</span></h1>
+        <p class="txt" style="margin-top:36px">Consulte valores e disponibilidade e coloque seu nome nessa porta.</p>
+        <div style="margin-top:56px"><span class="pilula">Valores e disponibilidade →</span></div>
+        <p class="mono" style="margin-top:40px;font-size:22px;opacity:.7">WhatsApp (48) 99979-2635 · Salve este post</p>
       </div>
       <div class="card" style="right:60px;top:520px;width:330px;transform:rotate(4deg)">${porta(280)}<div class="leg mono"><span>Pagani</span><span class="ac">Disponível</span></div></div>
       ${rod()}</div>`,
@@ -328,6 +328,7 @@ const posts = {
   const b = await chromium.launch();
   const p = await b.newPage({ viewport: { width: 1080, height: 1350 } });
   for (const [nome, slides] of Object.entries(posts)) {
+    if (process.env.SO && process.env.SO !== nome) continue;
     const dir = path.join(__dirname, nome); fs.mkdirSync(dir, { recursive: true });
     for (const f of fs.readdirSync(dir)) fs.unlinkSync(path.join(dir, f));
     for (let i = 0; i < slides.length; i++) {
