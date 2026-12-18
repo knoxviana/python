@@ -1,0 +1,587 @@
+[
+ {
+  "id": "1812-12-reel-reel_1812.mp4",
+  "quando": "2026-12-18T12:00:00-03:00",
+  "tipo": "reel",
+  "files": [
+   "1812/reel_1812.mp4"
+  ],
+  "legenda": "1812/leg_reel.txt"
+ },
+ {
+  "id": "1812-12-story-story_1812_12.jpg",
+  "quando": "2026-12-18T12:00:00-03:00",
+  "tipo": "story",
+  "files": [
+   "1812/story_1812_12.jpg"
+  ],
+  "legenda": null
+ },
+ {
+  "id": "1812-18-story-story_1812_18.jpg",
+  "quando": "2026-12-18T18:00:00-03:00",
+  "tipo": "story",
+  "files": [
+   "1812/story_1812_18.jpg"
+  ],
+  "legenda": null
+ },
+ {
+  "id": "1912-07-carousel-01.jpg",
+  "quando": "2026-12-19T07:00:00-03:00",
+  "tipo": "carousel",
+  "files": [
+   "1912/01.jpg",
+   "1912/02.jpg",
+   "1912/03.jpg",
+   "1912/04.jpg",
+   "1912/05.jpg",
+   "1912/06.jpg",
+   "1912/07.jpg"
+  ],
+  "legenda": "1912/leg_feed.txt"
+ },
+ {
+  "id": "1912-07-story-story1.jpg",
+  "quando": "2026-12-19T07:00:00-03:00",
+  "tipo": "story",
+  "files": [
+   "1912/story1.jpg"
+  ],
+  "legenda": null
+ },
+ {
+  "id": "1912-12-reel-reel.mp4",
+  "quando": "2026-12-19T12:00:00-03:00",
+  "tipo": "reel",
+  "files": [
+   "1912/reel.mp4"
+  ],
+  "legenda": "1912/leg_reel.txt"
+ },
+ {
+  "id": "1912-12-story-story2.jpg",
+  "quando": "2026-12-19T12:00:00-03:00",
+  "tipo": "story",
+  "files": [
+   "1912/story2.jpg"
+  ],
+  "legenda": null
+ },
+ {
+  "id": "1912-18-story-story3.jpg",
+  "quando": "2026-12-19T18:00:00-03:00",
+  "tipo": "story",
+  "files": [
+   "1912/story3.jpg"
+  ],
+  "legenda": null
+ },
+ {
+  "id": "2012-07-carousel-01.jpg",
+  "quando": "2026-12-20T07:00:00-03:00",
+  "tipo": "carousel",
+  "files": [
+   "2012/01.jpg",
+   "2012/02.jpg",
+   "2012/03.jpg",
+   "2012/04.jpg",
+   "2012/05.jpg",
+   "2012/06.jpg",
+   "2012/07.jpg"
+  ],
+  "legenda": "2012/leg_feed.txt"
+ },
+ {
+  "id": "2012-07-story-story1.jpg",
+  "quando": "2026-12-20T07:00:00-03:00",
+  "tipo": "story",
+  "files": [
+   "2012/story1.jpg"
+  ],
+  "legenda": null
+ },
+ {
+  "id": "2012-12-reel-reel.mp4",
+  "quando": "2026-12-20T12:00:00-03:00",
+  "tipo": "reel",
+  "files": [
+   "2012/reel.mp4"
+  ],
+  "legenda": "2012/leg_reel.txt"
+ },
+ {
+  "id": "2012-12-story-story2.jpg",
+  "quando": "2026-12-20T12:00:00-03:00",
+  "tipo": "story",
+  "files": [
+   "2012/story2.jpg"
+  ],
+  "legenda": null
+ },
+ {
+  "id": "2012-18-story-story3.jpg",
+  "quando": "2026-12-20T18:00:00-03:00",
+  "tipo": "story",
+  "files": [
+   "2012/story3.jpg"
+  ],
+  "legenda": null
+ },
+ {
+  "id": "2112-07-image-01.jpg",
+  "quando": "2026-12-21T07:00:00-03:00",
+  "tipo": "image",
+  "files": [
+   "2112/01.jpg"
+  ],
+  "legenda": "2112/leg_feed.txt"
+ },
+ {
+  "id": "2112-07-story-story1.jpg",
+  "quando": "2026-12-21T07:00:00-03:00",
+  "tipo": "story",
+  "files": [
+   "2112/story1.jpg"
+  ],
+  "legenda": null
+ },
+ {
+  "id": "2112-12-reel-reel.mp4",
+  "quando": "2026-12-21T12:00:00-03:00",
+  "tipo": "reel",
+  "files": [
+   "2112/reel.mp4"
+  ],
+  "legenda": "2112/leg_reel.txt"
+ },
+ {
+  "id": "2112-12-story-story2.jpg",
+  "quando": "2026-12-21T12:00:00-03:00",
+  "tipo": "story",
+  "files": [
+   "2112/story2.jpg"
+  ],
+  "legenda": null
+ },
+ {
+  "id": "2112-18-story-story3.jpg",
+  "quando": "2026-12-21T18:00:00-03:00",
+  "tipo": "story",
+  "files": [
+   "2112/story3.jpg"
+  ],
+  "legenda": null
+ },
+ {
+  "id": "2212-07-carousel-01.jpg",
+  "quando": "2026-12-22T07:00:00-03:00",
+  "tipo": "carousel",
+  "files": [
+   "2212/01.jpg",
+   "2212/02.jpg",
+   "2212/03.jpg"
+  ],
+  "legenda": "2212/leg_feed.txt"
+ },
+ {
+  "id": "2212-07-story-story1.jpg",
+  "quando": "2026-12-22T07:00:00-03:00",
+  "tipo": "story",
+  "files": [
+   "2212/story1.jpg"
+  ],
+  "legenda": null
+ },
+ {
+  "id": "2212-12-reel-reel.mp4",
+  "quando": "2026-12-22T12:00:00-03:00",
+  "tipo": "reel",
+  "files": [
+   "2212/reel.mp4"
+  ],
+  "legenda": "2212/leg_reel.txt"
+ },
+ {
+  "id": "2212-12-story-story2.jpg",
+  "quando": "2026-12-22T12:00:00-03:00",
+  "tipo": "story",
+  "files": [
+   "2212/story2.jpg"
+  ],
+  "legenda": null
+ },
+ {
+  "id": "2212-18-story-story3.jpg",
+  "quando": "2026-12-22T18:00:00-03:00",
+  "tipo": "story",
+  "files": [
+   "2212/story3.jpg"
+  ],
+  "legenda": null
+ },
+ {
+  "id": "2312-07-image-01.jpg",
+  "quando": "2026-12-23T07:00:00-03:00",
+  "tipo": "image",
+  "files": [
+   "2312/01.jpg"
+  ],
+  "legenda": "2312/leg_feed.txt"
+ },
+ {
+  "id": "2312-07-story-story1.jpg",
+  "quando": "2026-12-23T07:00:00-03:00",
+  "tipo": "story",
+  "files": [
+   "2312/story1.jpg"
+  ],
+  "legenda": null
+ },
+ {
+  "id": "2312-12-reel-reel.mp4",
+  "quando": "2026-12-23T12:00:00-03:00",
+  "tipo": "reel",
+  "files": [
+   "2312/reel.mp4"
+  ],
+  "legenda": "2312/leg_reel.txt"
+ },
+ {
+  "id": "2312-12-story-story2.jpg",
+  "quando": "2026-12-23T12:00:00-03:00",
+  "tipo": "story",
+  "files": [
+   "2312/story2.jpg"
+  ],
+  "legenda": null
+ },
+ {
+  "id": "2312-18-story-story3.jpg",
+  "quando": "2026-12-23T18:00:00-03:00",
+  "tipo": "story",
+  "files": [
+   "2312/story3.jpg"
+  ],
+  "legenda": null
+ },
+ {
+  "id": "2412-07-carousel-01.jpg",
+  "quando": "2026-12-24T07:00:00-03:00",
+  "tipo": "carousel",
+  "files": [
+   "2412/01.jpg",
+   "2412/02.jpg",
+   "2412/03.jpg",
+   "2412/04.jpg"
+  ],
+  "legenda": "2412/leg_feed.txt"
+ },
+ {
+  "id": "2412-18-story-story1.jpg",
+  "quando": "2026-12-24T18:00:00-03:00",
+  "tipo": "story",
+  "files": [
+   "2412/story1.jpg"
+  ],
+  "legenda": null
+ },
+ {
+  "id": "2512-07-carousel-01.jpg",
+  "quando": "2026-12-25T07:00:00-03:00",
+  "tipo": "carousel",
+  "files": [
+   "2512/01.jpg",
+   "2512/02.jpg",
+   "2512/03.jpg",
+   "2512/04.jpg",
+   "2512/05.jpg",
+   "2512/06.jpg"
+  ],
+  "legenda": "2512/leg_feed.txt"
+ },
+ {
+  "id": "2512-07-story-story1.jpg",
+  "quando": "2026-12-25T07:00:00-03:00",
+  "tipo": "story",
+  "files": [
+   "2512/story1.jpg"
+  ],
+  "legenda": null
+ },
+ {
+  "id": "2512-18-story-story2.jpg",
+  "quando": "2026-12-25T18:00:00-03:00",
+  "tipo": "story",
+  "files": [
+   "2512/story2.jpg"
+  ],
+  "legenda": null
+ },
+ {
+  "id": "2612-07-carousel-01.jpg",
+  "quando": "2026-12-26T07:00:00-03:00",
+  "tipo": "carousel",
+  "files": [
+   "2612/01.jpg",
+   "2612/02.jpg",
+   "2612/03.jpg",
+   "2612/04.jpg"
+  ],
+  "legenda": "2612/leg_feed.txt"
+ },
+ {
+  "id": "2612-07-story-story1.jpg",
+  "quando": "2026-12-26T07:00:00-03:00",
+  "tipo": "story",
+  "files": [
+   "2612/story1.jpg"
+  ],
+  "legenda": null
+ },
+ {
+  "id": "2612-12-reel-reel.mp4",
+  "quando": "2026-12-26T12:00:00-03:00",
+  "tipo": "reel",
+  "files": [
+   "2612/reel.mp4"
+  ],
+  "legenda": "2612/leg_reel.txt"
+ },
+ {
+  "id": "2612-12-story-story2.jpg",
+  "quando": "2026-12-26T12:00:00-03:00",
+  "tipo": "story",
+  "files": [
+   "2612/story2.jpg"
+  ],
+  "legenda": null
+ },
+ {
+  "id": "2612-18-story-story3.jpg",
+  "quando": "2026-12-26T18:00:00-03:00",
+  "tipo": "story",
+  "files": [
+   "2612/story3.jpg"
+  ],
+  "legenda": null
+ },
+ {
+  "id": "2712-07-carousel-01.jpg",
+  "quando": "2026-12-27T07:00:00-03:00",
+  "tipo": "carousel",
+  "files": [
+   "2712/01.jpg",
+   "2712/02.jpg",
+   "2712/03.jpg",
+   "2712/04.jpg"
+  ],
+  "legenda": "2712/leg_feed.txt"
+ },
+ {
+  "id": "2712-07-story-story1.jpg",
+  "quando": "2026-12-27T07:00:00-03:00",
+  "tipo": "story",
+  "files": [
+   "2712/story1.jpg"
+  ],
+  "legenda": null
+ },
+ {
+  "id": "2712-12-reel-reel.mp4",
+  "quando": "2026-12-27T12:00:00-03:00",
+  "tipo": "reel",
+  "files": [
+   "2712/reel.mp4"
+  ],
+  "legenda": "2712/leg_reel.txt"
+ },
+ {
+  "id": "2712-12-story-story2.jpg",
+  "quando": "2026-12-27T12:00:00-03:00",
+  "tipo": "story",
+  "files": [
+   "2712/story2.jpg"
+  ],
+  "legenda": null
+ },
+ {
+  "id": "2712-18-story-story3.jpg",
+  "quando": "2026-12-27T18:00:00-03:00",
+  "tipo": "story",
+  "files": [
+   "2712/story3.jpg"
+  ],
+  "legenda": null
+ },
+ {
+  "id": "2812-07-image-01.jpg",
+  "quando": "2026-12-28T07:00:00-03:00",
+  "tipo": "image",
+  "files": [
+   "2812/01.jpg"
+  ],
+  "legenda": "2812/leg_feed.txt"
+ },
+ {
+  "id": "2812-07-story-story1.jpg",
+  "quando": "2026-12-28T07:00:00-03:00",
+  "tipo": "story",
+  "files": [
+   "2812/story1.jpg"
+  ],
+  "legenda": null
+ },
+ {
+  "id": "2812-12-reel-reel.mp4",
+  "quando": "2026-12-28T12:00:00-03:00",
+  "tipo": "reel",
+  "files": [
+   "2812/reel.mp4"
+  ],
+  "legenda": "2812/leg_reel.txt"
+ },
+ {
+  "id": "2812-12-story-story2.jpg",
+  "quando": "2026-12-28T12:00:00-03:00",
+  "tipo": "story",
+  "files": [
+   "2812/story2.jpg"
+  ],
+  "legenda": null
+ },
+ {
+  "id": "2812-18-story-story3.jpg",
+  "quando": "2026-12-28T18:00:00-03:00",
+  "tipo": "story",
+  "files": [
+   "2812/story3.jpg"
+  ],
+  "legenda": null
+ },
+ {
+  "id": "2912-07-carousel-01.jpg",
+  "quando": "2026-12-29T07:00:00-03:00",
+  "tipo": "carousel",
+  "files": [
+   "2912/01.jpg",
+   "2912/02.jpg",
+   "2912/03.jpg",
+   "2912/04.jpg",
+   "2912/05.jpg"
+  ],
+  "legenda": "2912/leg_feed.txt"
+ },
+ {
+  "id": "2912-07-story-story1.jpg",
+  "quando": "2026-12-29T07:00:00-03:00",
+  "tipo": "story",
+  "files": [
+   "2912/story1.jpg"
+  ],
+  "legenda": null
+ },
+ {
+  "id": "2912-12-reel-reel.mp4",
+  "quando": "2026-12-29T12:00:00-03:00",
+  "tipo": "reel",
+  "files": [
+   "2912/reel.mp4"
+  ],
+  "legenda": "2912/leg_reel.txt"
+ },
+ {
+  "id": "2912-12-story-story2.jpg",
+  "quando": "2026-12-29T12:00:00-03:00",
+  "tipo": "story",
+  "files": [
+   "2912/story2.jpg"
+  ],
+  "legenda": null
+ },
+ {
+  "id": "2912-18-story-story3.jpg",
+  "quando": "2026-12-29T18:00:00-03:00",
+  "tipo": "story",
+  "files": [
+   "2912/story3.jpg"
+  ],
+  "legenda": null
+ },
+ {
+  "id": "3012-07-image-01.jpg",
+  "quando": "2026-12-30T07:00:00-03:00",
+  "tipo": "image",
+  "files": [
+   "3012/01.jpg"
+  ],
+  "legenda": "3012/leg_feed.txt"
+ },
+ {
+  "id": "3012-07-story-story1.jpg",
+  "quando": "2026-12-30T07:00:00-03:00",
+  "tipo": "story",
+  "files": [
+   "3012/story1.jpg"
+  ],
+  "legenda": null
+ },
+ {
+  "id": "3012-12-reel-reel.mp4",
+  "quando": "2026-12-30T12:00:00-03:00",
+  "tipo": "reel",
+  "files": [
+   "3012/reel.mp4"
+  ],
+  "legenda": "3012/leg_reel.txt"
+ },
+ {
+  "id": "3012-12-story-story2.jpg",
+  "quando": "2026-12-30T12:00:00-03:00",
+  "tipo": "story",
+  "files": [
+   "3012/story2.jpg"
+  ],
+  "legenda": null
+ },
+ {
+  "id": "3012-18-story-story3.jpg",
+  "quando": "2026-12-30T18:00:00-03:00",
+  "tipo": "story",
+  "files": [
+   "3012/story3.jpg"
+  ],
+  "legenda": null
+ },
+ {
+  "id": "3112-07-story-story1.jpg",
+  "quando": "2026-12-31T07:00:00-03:00",
+  "tipo": "story",
+  "files": [
+   "3112/story1.jpg"
+  ],
+  "legenda": null
+ },
+ {
+  "id": "3112-12-carousel-01.jpg",
+  "quando": "2026-12-31T12:00:00-03:00",
+  "tipo": "carousel",
+  "files": [
+   "3112/01.jpg",
+   "3112/02.jpg",
+   "3112/03.jpg",
+   "3112/04.jpg",
+   "3112/05.jpg"
+  ],
+  "legenda": "3112/leg_feed.txt"
+ },
+ {
+  "id": "3112-12-story-story2.jpg",
+  "quando": "2026-12-31T12:00:00-03:00",
+  "tipo": "story",
+  "files": [
+   "3112/story2.jpg"
+  ],
+  "legenda": null
+ }
+]

@@ -298,7 +298,7 @@ const posts = {
       ${rod('Arraste para ver →')}</div>`,
     ...[
       ['Sua casa virou <span class="ac">consultório.</span>', 'Atender na sala de estar mistura vida pessoal e trabalho. O paciente sente, e você também.'],
-      ['Você depende da <span class="ac">agenda de outro.</span>', 'Sala emprestada ou por hora decide os seus horários por você. Crescer fica difícil.'],
+      ['Você depende da <span class="ac">agenda de outro.</span>', 'Sala emprestada decide os seus horários por você. Com um turno fixo, a agenda é sua.'],
       ['"Onde você <span class="ac">atende?"</span>', 'Se a resposta ainda é "depende do dia", o paciente percebe a falta de um endereço fixo.'],
       ['Você quer <span class="ac">cobrar mais.</span>', 'Um ambiente profissional sustenta o valor da sua consulta antes mesmo de você falar.'],
       ['O sigilo virou <span class="ac">preocupação.</span>', 'Psicologia pede privacidade. Nutrição pede espaço para avaliar com calma. Os dois pedem um lugar seu.'],
