@@ -35,6 +35,11 @@ elif tipo == "story":
 elif tipo == "reel":
     c = call("POST", "me/media", {"video_url": urls[0], "media_type": "REELS", "caption": leg, "share_to_feed": "true"})["id"]
 espera(c)
-p = call("POST", "me/media_publish", {"creation_id": c})["id"]
+for t in range(12):
+    try:
+        p = call("POST", "me/media_publish", {"creation_id": c})["id"]; break
+    except SystemExit as e:
+        if "2207027" not in str(e) or t == 11: raise
+        time.sleep(10)
 link = call("GET", f"{p}?fields=permalink").get("permalink", "")
 print("OK", tipo, p, link)
